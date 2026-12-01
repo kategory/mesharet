@@ -1,0 +1,87 @@
+#include "platform/linux/linuxNotifier.hpp"
+#include "platform/consoleNotifier.hpp"
+
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+namespace mesharet::platform {
+
+namespace {
+
+[[nodiscard]] bool hasGraphicalDisplay() {
+    const char* display = std::getenv("DISPLAY");
+    const char* waylandDisplay = std::getenv("WAYLAND_DISPLAY");
+    return (display != nullptr && display[0] != '\0')
+        || (waylandDisplay != nullptr && waylandDisplay[0] != '\0');
+}
+
+[[nodiscard]] bool tryRunDialogCommand(std::vector<std::string> arguments) {
+    if (arguments.empty()) {
+        return false;
+    }
+
+    std::vector<char*> argv;
+    argv.reserve(arguments.size() + 1);
+    for (auto& arg : arguments) {
+        argv.push_back(arg.data());
+    }
+    argv.push_back(nullptr);
+
+    const pid_t pid = fork();
+    if (pid < 0) {
+        return false;
+    }
+
+    if (pid == 0) {
+        execvp(argv[0], argv.data());
+        _exit(127);
+    }
+
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) {
+        return false;
+    }
+
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 127) {
+        return false;
+    }
+
+    return WIFEXITED(status);
+}
+
+} // namespace
+
+std::expected<void, std::string> LinuxNotifier::notify(
+    std::string_view title,
+    std::string_view message
+) const {
+    if (hasGraphicalDisplay()) {
+        const std::string titleStr{title};
+        const std::string messageStr{message};
+
+        if (tryRunDialogCommand({"zenity", "--info", "--title=" + titleStr, "--text=" + messageStr})) {
+            return {};
+        }
+        if (tryRunDialogCommand({"kdialog", "--title", titleStr, "--msgbox", messageStr})) {
+            return {};
+        }
+        if (tryRunDialogCommand({"xmessage", "-center", messageStr})) {
+            return {};
+        }
+    }
+
+    // Automatic fallback to stdout on headless systems or when no dialog utility is installed.
+    ConsoleNotifier fallbackNotifier;
+    return fallbackNotifier.notify(title, message);
+}
+
+std::unique_ptr<INotifier> createGuiNotifier() {
+    return std::make_unique<LinuxNotifier>();
+}
+
+} // namespace mesharet::platform

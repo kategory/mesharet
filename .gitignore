@@ -1,0 +1,19 @@
+# Build, distribution, and temporary directories (fallback mode without KATEGORY_TEMPORARY)
+build/
+dist/
+temp/
+temporary/
+
+# Editor and IDE files
+.vscode/
+.vs/
+.idea/
+*.user
+*.suo
+*~
+*.swp
+.DS_Store
+Thumbs.db
+
+# CMake local overrides
+CMakeUserPresets.json

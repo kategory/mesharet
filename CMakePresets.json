@@ -1,0 +1,142 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 25,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "windows",
+            "displayName": "Windows (MSVC + Ninja, KATEGORY_TEMPORARY)",
+            "description": "Out-of-source Windows build under KATEGORY_TEMPORARY/mesharet/build/windows",
+            "generator": "Ninja",
+            "binaryDir": "$env{KATEGORY_TEMPORARY}/mesharet/build/${presetName}",
+            "condition": {
+                "type": "allOf",
+                "conditions": [
+                    {
+                        "type": "equals",
+                        "lhs": "${hostSystemName}",
+                        "rhs": "Windows"
+                    },
+                    {
+                        "type": "notEquals",
+                        "lhs": "$env{KATEGORY_TEMPORARY}",
+                        "rhs": ""
+                    }
+                ]
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_COMPILER": "cl"
+            }
+        },
+        {
+            "name": "windowsLocal",
+            "displayName": "Windows Local (MSVC + Ninja, fallback)",
+            "description": "Fallback Windows build in ./build/windowsLocal when KATEGORY_TEMPORARY is not set",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_COMPILER": "cl"
+            }
+        },
+        {
+            "name": "linux",
+            "displayName": "Linux / WSL (GCC 14+ + Ninja, KATEGORY_TEMPORARY)",
+            "description": "Out-of-source Linux build under KATEGORY_TEMPORARY/mesharet/build/linux",
+            "generator": "Ninja",
+            "binaryDir": "$env{KATEGORY_TEMPORARY}/mesharet/build/${presetName}",
+            "condition": {
+                "type": "allOf",
+                "conditions": [
+                    {
+                        "type": "equals",
+                        "lhs": "${hostSystemName}",
+                        "rhs": "Linux"
+                    },
+                    {
+                        "type": "notEquals",
+                        "lhs": "$env{KATEGORY_TEMPORARY}",
+                        "rhs": ""
+                    }
+                ]
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        },
+        {
+            "name": "linuxLocal",
+            "displayName": "Linux / WSL Local (GCC 14+ + Ninja, fallback)",
+            "description": "Fallback Linux build in ./build/linuxLocal when KATEGORY_TEMPORARY is not set",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "windows",
+            "configurePreset": "windows"
+        },
+        {
+            "name": "windowsLocal",
+            "configurePreset": "windowsLocal"
+        },
+        {
+            "name": "linux",
+            "configurePreset": "linux"
+        },
+        {
+            "name": "linuxLocal",
+            "configurePreset": "linuxLocal"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "windows",
+            "configurePreset": "windows",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "windowsLocal",
+            "configurePreset": "windowsLocal",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "linux",
+            "configurePreset": "linux",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "linuxLocal",
+            "configurePreset": "linuxLocal",
+            "output": {
+                "outputOnFailure": true
+            }
+        }
+    ]
+}

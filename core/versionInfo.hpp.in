@@ -1,0 +1,11 @@
+#pragma once
+
+#include <string_view>
+
+namespace mesharet::core::versionInfo {
+
+inline constexpr std::string_view version = "@PROJECT_VERSION@";
+inline constexpr std::string_view gitCommit = "@mesharetGitCommit@";
+inline constexpr std::string_view buildTimestamp = "@mesharetBuildTimestamp@";
+
+} // namespace mesharet::core::versionInfo

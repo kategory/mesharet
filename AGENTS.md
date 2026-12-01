@@ -1,0 +1,146 @@
+# mesharet – Project Guidelines and Conventions
+
+This document defines the binding architectural, stylistic, branding, and workflow rules for the C++23 project **mesharet** (by **Kategory**). All developers and AI agents must follow these guidelines.
+
+---
+
+## 1. Language Policy (GitHub Publication)
+
+* **Repository Language:** All files, file names, code comments, identifiers, commit messages, documentation (`AGENTS.md`, `TASKS.md`, `CHANGELOG.md`, `DECISIONS.md`, `README.md`), and UI/CLI strings must be written in **English**.
+* **Agent Communication:** AI agents must always respond in **English** across all threads of this project, even if the user occasionally writes a prompt in German.
+
+---
+
+## 2. Project Structure, Paths & Files
+
+### 2.1 Target Directories (`build`, `dist`, `temp`) & `KATEGORY_TEMPORARY`
+
+Three platform-independent directory names are used across all operating systems and scripts:
+
+| Directory | Purpose | When `KATEGORY_TEMPORARY` is set | When `KATEGORY_TEMPORARY` is **not** set (Fallback) |
+| :--- | :--- | :--- | :--- |
+| **`build`** | CMake configuration, Ninja files, object files, compiled binaries, CTest output | `<KATEGORY_TEMPORARY>/mesharet/build/<preset>` | `./build/<preset>` *(listed in `.gitignore`)* |
+| **`dist`** | Final release deliverables (`*-install.exe`, `*-install.pdf`, packages) | `<KATEGORY_TEMPORARY>/mesharet/dist` | `./dist` *(listed in `.gitignore`)* |
+| **`temp`** | Runtime and test temporary/intermediate files | `<KATEGORY_TEMPORARY>/mesharet/temp` | OS temp (`std::filesystem::temp_directory_path() / "mesharet"`) or `./temp` *(listed in `.gitignore`)* |
+
+* **Zero-Pollution Rule (when `KATEGORY_TEMPORARY` is set):** No temporary files, intermediate files, or build artifacts may ever be created inside the project source tree.
+* **Fallback Rule (when `KATEGORY_TEMPORARY` is not set):** Standard platform/local paths are permitted; all local fallback directories (`build/`, `dist/`, `temp/`) must remain listed in `.gitignore`.
+
+### 2.2 User Configuration Directory (OS Standards, Outside Repository)
+
+General user settings for `mesharet` (such as API keys or personal defaults) are stored in the operating system's standard configuration location — never inside the repository:
+
+* **Windows:** `%APPDATA%\mesharet\`
+* **Linux:** `$XDG_CONFIG_HOME/mesharet/` (fallback: `~/.config/mesharet/`)
+* **Strict Rule:** Configuration directories may hold **only configuration files** (JSON, INI, etc.). Executable programs, shared libraries, or external SDKs/tools must **never** be placed there (on Windows, binaries/tools belong under `%LOCALAPPDATA%\Programs\<ToolName>`).
+
+### 2.3 Internal Documents (`internal/`) – Strict Delivery Exclusion
+
+* The top-level `internal/` directory holds internal-only documents, strategies, analyses, drafts, and notes.
+* **Mandatory Rule:** Files in `internal/` must **never** be included in builds, installers, release packages, or public documentation.
+
+---
+
+## 3. Code Style & Naming Conventions
+
+* **Indentation:** Exactly **4 spaces** everywhere. No tabs.
+* **Header Guards:** Always use `#pragma once` in C++ headers.
+* **Cross-Language CamelCase:** The following rules apply across C++, scripts, CMake, Makefiles, and custom environment variables:
+  * **`UpperCamelCase`:** All type-like identifiers — classes, `struct`, `enum class`, `concept`, `using` type aliases, template type parameters (`typename ValueType`), and interfaces (e.g., `INotifier`).
+  * **`lowerCamelCase`:** All other identifiers — functions, methods, variables, parameters, class members (no `m_` or `_` prefixes/suffixes), `constexpr` constants, `enum class` values, namespaces (`mesharet::core`, `mesharet::platform`), source/header filenames (`.hpp`, `.cpp`, e.g., `greeting.hpp`, `windowsNotifier.cpp`), and custom CMake targets/variables (e.g., `mesharetCore`, `mesharetBuildTests`).
+* **Explicit Technical Exceptions:**
+  1. Established and OS environment variables (`KATEGORY_TEMPORARY`, `APPDATA`, `LOCALAPPDATA`, `HOME`, `XDG_CONFIG_HOME`, `DISPLAY`, `WAYLAND_DISPLAY`).
+  2. Built-in CMake filenames and variables (`CMakeLists.txt`, `CMakePresets.json`, `CMAKE_*`, `WIN32`, `UNIX`).
+  3. C++ standard library (`std::*`), Win32 API (`MessageBoxW`, `SetConsoleOutputCP`, `CP_UTF8`), and compiler macros (`_WIN32`, `__linux__`).
+  4. Hyphenated executable names (`mesharet-cli`), CLI flags (`--help`, `--version`), and release deliverable filenames.
+  5. Root-level standard documentation files (`AGENTS.md`, `TASKS.md`, `CHANGELOG.md`, `DECISIONS.md`, `README.md`, `INSTALL.md`).
+
+---
+
+## 4. Tech Stack, Architecture & Testing
+
+* **Language Standard:** C++23 (`CMAKE_CXX_STANDARD 23`, `CMAKE_CXX_STANDARD_REQUIRED ON`, `CMAKE_CXX_EXTENSIONS OFF`).
+* **Build System:** Target-based CMake (>= 3.25) with **Ninja** and `CMakePresets.json` (version 6).
+* **Compilers:**
+  * **Windows:** MSVC (Visual Studio 2022 17.7+ / Build Tools) with `/utf-8`.
+  * **Linux / WSL:** GCC >= 14 (`g++`).
+* **Layered Architecture:**
+  * `core/` (`mesharetCore` static library): 100% platform-independent C++23 (`std::expected`, `std::println`).
+  * `platform/`: OS-specific adapters behind C++23 interfaces (`platform/windows/`, `platform/linux/`).
+  * `src/`: Two entry points sharing `mesharetCore`:
+    * `mesharet` — GUI entry point (`/SUBSYSTEM:WINDOWS` on Windows; graphical dialog with headless `stdout` fallback on Linux).
+    * `mesharet-cli` — Console entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux).
+* **Testing:** **CTest** is the standard test runner (`tests/`). Every core module must be covered by automated unit tests runnable via `ctest --preset <preset>`.
+
+---
+
+## 5. Design & Branding Guidelines (Kategory CI)
+
+Adopted directly from **Sunshine** (Kategory corporate identity):
+
+### 5.1 Typography (3-Tier Hierarchy)
+
+1. **Default UI Font:** `"Atkinson Hyperlegible"` (bundled under `assets/fonts/*.ttf` once custom GUI windows are implemented; loaded process-privately on Windows without installation or admin privileges via Win32 GDI `AddFontResourceExW` with `FR_PRIVATE = 0x10`).
+2. **Curated Font Selection (Settings):** Live switchable between four curated fonts:
+   * `Atkinson Hyperlegible` (Default — maximum legibility & character distinction)
+   * `Segoe UI` (Official Windows system font)
+   * `Calibri` (Classic Microsoft Office font)
+   * `Times New Roman` (Classic serif font; also used for manuals/PDFs)
+3. **Monospace Font:** `'Consolas', 'Monaco', 'Menlo', 'Ubuntu Mono', 'source-code-pro', monospace` (primary: `"Consolas"`).
+
+### 5.2 Color Palette (RGB / Hex)
+
+All colors apply identically in Light and Dark mode:
+
+* **Dark Gray (100%):** `87 / 86 / 86` (`#575656`) — Geometric elements, borders, dark surfaces
+  * 80% Gray: `221 / 221 / 221` (`#DDDDDD`)
+  * 60% Gray: `188 / 187 / 187` (`#BCBBBB`) — e.g., secondary/exit buttons
+  * 40% Gray: `154 / 153 / 153` (`#9A9999`) — e.g., hover states, muted metadata
+* **Red (100%):** `227 / 6 / 19` (`#E30613`) — High-priority accents
+  * 80% Red: `254 / 201 / 204` (`#FEC9CC`)
+  * 60% Red: `252 / 147 / 153` (`#FC9399`)
+  * 40% Red: `251 / 93 / 102` (`#FB5D66`)
+* **Accent Colors:**
+  * Green: `0 / 234 / 0` (`#00EA00`)
+  * Yellow: `252 / 228 / 0` (`#FCE400`)
+  * Yellow Highlight: `#FFF3A8` — Soft marker highlight
+  * Orange: `255 / 126 / 0` (`#FF7E00`)
+  * Dark Orange: `196 / 77 / 0` (`#C44D00`) — High-contrast selection on yellow
+  * Light Blue: `0 / 240 / 240` (`#00F0F0`)
+  * Dark Blue: `25 / 118 / 225` (`#1976E1`) — Primary action buttons
+  * Dark Blue Hover: `#1565C0`
+* **Base Colors:**
+  * White: `255 / 255 / 255` (`#FFFFFF`)
+  * Black: `0 / 0 / 0` (`#000000`)
+
+### 5.3 Kategory Logo & Window Icon
+
+* Logo assets are stored in `assets/` (`kategory.svg`, `kategory.png`, `favicon.ico`).
+* In GUI windows, the Kategory logo is displayed in the top-right corner (scaling proportionally with UI scaling) and used in the top-left corner as the window icon (favicon).
+
+---
+
+## 6. Project Management, Versioning & Release Workflow
+
+### 6.1 `TASKS.md` (Task Management)
+
+* Read `TASKS.md` to understand open and in-progress tasks.
+* **Strict Rule:** AI agents must **NEVER** check off (`- [x]`) tasks in `TASKS.md` on their own. Checking off checkboxes is reserved exclusively for the developer after manual verification.
+* On each release, the `## Done` section is rotated into `## [vX.Y.Z] - YYYY-MM-DD` (removing empty template subsections) and a fresh `## Done` section is created above it.
+
+### 6.2 `CHANGELOG.md` (Change Documentation)
+
+* Maintained actively by AI agents. Record every implemented feature, fix, or structural change immediately under `## [Unreleased]` following [Keep a Changelog](https://keepachangelog.com/) categories (*Added*, *Changed*, *Fixed*).
+* On each release, `## [Unreleased]` is rotated into `## [vX.Y.Z] - YYYY-MM-DD` with a fresh `## [Unreleased]` header above it.
+
+### 6.3 `DECISIONS.md` (Architecture Decision Records)
+
+* Document significant architectural and design decisions in `DECISIONS.md`, including evaluated alternatives and trade-offs, so reasoning remains traceable across sessions and machines.
+
+### 6.4 Versioning & Delivery Concept
+
+* **Single Source of Truth:** The semantic version (`X.Y.Z`) is defined in `CMakeLists.txt` via `project(mesharet VERSION X.Y.Z LANGUAGES CXX)`. CMake generates a `versionInfo.hpp` header in the external build directory containing the version, Git commit hash, and build timestamp.
+* **Git Tags:** Releases synchronize `CMakeLists.txt`, `CHANGELOG.md`, and `TASKS.md`, followed by a release commit (`Release vX.Y.Z`) and an annotated Git tag (`vX.Y.Z`).
+* **Delivery Target Concept (adapted from Sunshine; concrete C++/CMake packaging TBD):**
+  * Deliverables are written to `dist/` (`<KATEGORY_TEMPORARY>/mesharet/dist` when `KATEGORY_TEMPORARY` is set) following the two-file naming convention `<YYYY-MM-DDTHH.MM.SS> v<version> mesharet[-<customer>]-install.exe` and companion `<...>-install.pdf`.
+  * **Backward Compatibility & In-Place Updates:** Existing user configuration files must remain compatible across updates (with defensive defaults and on-the-fly migration). If an unavoidable breaking file-format change occurs, developers and AI agents must emit a prominent warning (`⚠️ WARNING: Breaking file format change to <filename>`) in conversation, `CHANGELOG.md`, and `INSTALL.md`.
