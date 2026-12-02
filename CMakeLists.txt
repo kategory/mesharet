@@ -100,7 +100,10 @@ target_link_libraries(mesharetPlatform
 # 3. Entry Point A: GUI executable (mesharet)
 # ------------------------------------------------------------------------------
 if(WIN32)
-    add_executable(mesharet WIN32 src/mainGui.cpp)
+    add_executable(mesharet WIN32
+        src/mainGui.cpp
+        platform/windows/mesharet.manifest
+    )
     if(MSVC)
         # Allow standard int main() while keeping /SUBSYSTEM:WINDOWS (no console flash)
         target_link_options(mesharet PRIVATE /ENTRY:mainCRTStartup)

@@ -14,5 +14,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Target-based CMake (>= 3.25) configuration with C++23, Ninja presets (`windows`, `linux`, `windowsLocal`, `linuxLocal`), MSVC `/utf-8`, GCC >= 14 enforcement, and generated `versionInfo.hpp`.
   - Static library `mesharetCore` (`mesharet::core::getGreeting()` using `std::expected<std::string, std::string>`).
   - Platform abstraction `mesharet::platform::INotifier` with `ConsoleNotifier` (`std::println` + UTF-8 console setup on Windows), `WindowsNotifier` (`MessageBoxW` with UTF-8 to UTF-16 conversion), and `LinuxNotifier` (`zenity` / `kdialog` / `xmessage` with automatic `stdout` fallback on headless systems).
-  - Two executables: `mesharet` (GUI entry point, `/SUBSYSTEM:WINDOWS` on Windows) and `mesharet-cli` (CLI entry point, `/SUBSYSTEM:CONSOLE` on Windows).
+  - Two executables: `mesharet` (GUI entry point, `/SUBSYSTEM:WINDOWS` on Windows with embedded `PerMonitorV2` DPI-awareness and Common Controls v6 manifest) and `mesharet-cli` (CLI entry point, `/SUBSYSTEM:CONSOLE` on Windows).
   - Automated `CTest` unit tests for `mesharetCore` (`tests/testCore.cpp`).
