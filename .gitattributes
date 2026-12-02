@@ -1,0 +1,46 @@
+# Default: normalize all text files to LF in the repository AND on checkout (Windows & Linux)
+* text=auto eol=lf
+
+# Explicitly treat source, config, CMake, XML/SVG, and documentation files as LF text
+*.cpp       text eol=lf
+*.hpp       text eol=lf
+*.h         text eol=lf
+*.in        text eol=lf
+*.cmake     text eol=lf
+CMakeLists.txt text eol=lf
+*.json      text eol=lf
+*.md        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.manifest  text eol=lf
+*.svg       text eol=lf
+*.sh        text eol=lf
+
+# Windows batch scripts require CRLF for cmd.exe compatibility
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+
+# Binary assets (fonts, images/icons, audio, documents, archives, binaries)
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.webp      binary
+*.ico       binary
+*.ttf       binary
+*.otf       binary
+*.woff      binary
+*.woff2     binary
+*.wav       binary
+*.mp3       binary
+*.ogg       binary
+*.opus      binary
+*.flac      binary
+*.m4a       binary
+*.pdf       binary
+*.docx      binary
+*.zip       binary
+*.7z        binary
+*.gz        binary
+*.exe       binary
+*.dll       binary

@@ -11,10 +11,8 @@
 
 namespace mesharet::platform {
 
-std::expected<void, std::string> ConsoleNotifier::notify(
-    std::string_view /*title*/,
-    std::string_view message
-) const {
+std::expected<void, std::string> ConsoleNotifier::notify(std::string_view /*title*/,
+                                                         std::string_view message) const {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif

@@ -6,10 +6,11 @@ project(
     LANGUAGES CXX
 )
 
-# Enforce C++23 across all targets
+# Enforce C++23 across all targets and export compile_commands.json for clangd/clang-tidy
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Require GCC 14+ on Linux/WSL for complete C++23 <print> and <expected> support
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

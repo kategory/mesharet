@@ -43,7 +43,7 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
 
 ## 3. Code Style & Naming Conventions
 
-* **Indentation:** Exactly **4 spaces** everywhere. No tabs.
+* **Indentation & Static Analysis:** Exactly **4 spaces** everywhere. No tabs. C++ formatting is enforced via `.clang-format` (`BasedOnStyle: LLVM`, `Standard: Latest`, `ColumnLimit: 100`, `PointerAlignment: Left`), and C++23 checks plus CamelCase identifier naming are enforced via `.clang-tidy` (with `CMAKE_EXPORT_COMPILE_COMMANDS ON`).
 * **Header Guards:** Always use `#pragma once` in C++ headers.
 * **Cross-Language CamelCase:** The following rules apply across C++, scripts, CMake, Makefiles, and custom environment variables:
   * **`UpperCamelCase`:** All type-like identifiers — classes, `struct`, `enum class`, `concept`, `using` type aliases, template type parameters (`typename ValueType`), and interfaces (e.g., `INotifier`).

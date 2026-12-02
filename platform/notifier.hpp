@@ -11,10 +11,8 @@ class INotifier {
 public:
     virtual ~INotifier() = default;
 
-    [[nodiscard]] virtual std::expected<void, std::string> notify(
-        std::string_view title,
-        std::string_view message
-    ) const = 0;
+    [[nodiscard]] virtual std::expected<void, std::string>
+    notify(std::string_view title, std::string_view message) const = 0;
 };
 
 [[nodiscard]] std::unique_ptr<INotifier> createConsoleNotifier();

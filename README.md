@@ -30,9 +30,9 @@ A lean, fast-starting, cross-platform dictation and text-processing tool written
 
 ## Building & Testing
 
-This project uses `CMakePresets.json` (version 6) with out-of-source builds:
-- If `KATEGORY_TEMPORARY` is set, use the `windows` or `linux` preset (builds into `<KATEGORY_TEMPORARY>/mesharet/build/<preset>`).
-- Otherwise, use the `windowsLocal` or `linuxLocal` preset (builds into `./build/<preset>`, ignored by Git).
+This project uses `CMakePresets.json` (version 6) with out-of-source builds (`CMAKE_EXPORT_COMPILE_COMMANDS=ON` for `clangd` and `clang-tidy`):
+- If `KATEGORY_TEMPORARY` is set, use `windows` / `windowsRelease` or `linux` / `linuxRelease` (builds into `<KATEGORY_TEMPORARY>/mesharet/build/<preset>`).
+- Otherwise, use `windowsLocal` / `windowsLocalRelease` or `linuxLocal` / `linuxLocalRelease` (builds into `./build/<preset>`, ignored by Git).
 
 ### Windows (MSVC + Ninja)
 

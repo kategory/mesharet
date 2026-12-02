@@ -1,0 +1,57 @@
+---
+# Static analysis & naming convention enforcement for mesharet (C++23)
+Checks: >
+    -*,
+    bugprone-*,
+    -bugprone-easily-swappable-parameters,
+    modernize-*,
+    -modernize-use-trailing-return-type,
+    -modernize-use-nodiscard,
+    performance-*,
+    readability-identifier-naming,
+    readability-braces-around-statements,
+    readability-redundant-access-specifiers,
+    readability-redundant-member-init,
+    readability-simplify-boolean-expr
+
+WarningsAsErrors: ''
+HeaderFilterRegex: '(core|platform|src|tests)[/\\].*'
+FormatStyle: file
+
+CheckOptions:
+    # UpperCamelCase for all type-like identifiers (AGENTS.md Section 3)
+    - key: readability-identifier-naming.ClassCase
+      value: CamelCase
+    - key: readability-identifier-naming.StructCase
+      value: CamelCase
+    - key: readability-identifier-naming.EnumCase
+      value: CamelCase
+    - key: readability-identifier-naming.TypeAliasCase
+      value: CamelCase
+    - key: readability-identifier-naming.TypedefCase
+      value: CamelCase
+    - key: readability-identifier-naming.TemplateParameterCase
+      value: CamelCase
+    - key: readability-identifier-naming.ConceptCase
+      value: CamelCase
+
+    # lowerCamelCase for all other identifiers (AGENTS.md Section 3)
+    - key: readability-identifier-naming.NamespaceCase
+      value: camelBack
+    - key: readability-identifier-naming.FunctionCase
+      value: camelBack
+    - key: readability-identifier-naming.MethodCase
+      value: camelBack
+    - key: readability-identifier-naming.VariableCase
+      value: camelBack
+    - key: readability-identifier-naming.ParameterCase
+      value: camelBack
+    - key: readability-identifier-naming.MemberCase
+      value: camelBack
+    - key: readability-identifier-naming.ConstexprVariableCase
+      value: camelBack
+    - key: readability-identifier-naming.ConstantCase
+      value: camelBack
+    - key: readability-identifier-naming.EnumConstantCase
+      value: camelBack
+...

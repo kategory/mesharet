@@ -1,5 +1,49 @@
 # Tasks
 
+## Plan
+
+### Where the Real Technical Risks Are
+
+1. **Linux (Dimension 1): Compilation is easy; *Wayland* is the real boss fight later.**
+   * Checking whether `CMake` + `GCC 14` compiles and how dialogs scale on Linux is very quick. In fact, on Windows 11 you don't even need a separate machine or heavy VM at first: **WSL2 includes WSLg**, which runs graphical Linux apps (both Wayland and X11) directly on your Windows 11 desktop.
+   * However, the hardest Linux problem for `mesharet` will **not** be blurry fonts — it will be **Wayland's security model** for **Dimensions 3 & 4**. Unlike Windows (`SendInput`) and X11 (`XTest`), Wayland deliberately blocks apps from listening to global hotkeys or injecting keystrokes into other windows unless you go through `XDG Desktop Portal` (`GlobalShortcuts` / `RemoteDesktop`) or `/dev/uinput`.
+2. **Text Insertion (Dimension 3) & Tray/Hotkey (Dimension 4) are tightly coupled — and surprisingly tricky in Excel & Google Sheets!**
+   * Even on Windows, `SendInput` (`KEYEVENTF_UNICODE`) behaves very differently across apps:
+     * **Excel & Google Sheets** treat `Enter` (next cell) vs. `Alt+Enter` (newline inside cell) differently, and fast keystroke bursts can trigger autocomplete popups or drop characters, whereas a temporary clipboard-paste (`Ctrl+V` while preserving the user's previous clipboard) behaves differently again.
+     * **Focus trap:** If you test Dimension 3 by typing text into a `mesharet` window and clicking a button, `mesharet` itself holds the keyboard focus — which makes testing Excel/Sheets artificial. Text injection is best tested when triggered **while your cursor is already blinking inside Excel or Google Sheets** (i.e., via a global hotkey).
+     * **`Win+H` caveat on Windows 11:** Microsoft reserves `Win+H` at the OS level for built-in Windows Voice Typing (`RegisterHotKey` rejects it). Intercepting `Win+H` requires a low-level keyboard hook (`WH_KEYBOARD_LL`), whereas a shortcut like `Ctrl+Shift+Space` or `Ctrl+Win+Space` works cleanly with standard `RegisterHotKey`. Discovering this early saves headaches.
+3. **Audio in RAM + Mistral API (Dimension 2): Lowest architectural risk, highest `core/` share.**
+   * You already know Mistral's transcription API well from `Sunshine`.
+   * In C++, single-header **`miniaudio`** (MIT-0 / public domain, zero external dependencies) records microphone audio into a `std::vector<std::byte>` WAV buffer in RAM out of the box on **both** Windows (WASAPI) and Linux (PipeWire/PulseAudio/ALSA). And it can be tested 100% headlessly via `mesharet-cli`!
+
+---
+
+### Recommended Order of Steps
+
+#### Step 1: Quick Linux Baseline Check (WSL2/WSLg + GitHub Actions CI) — *keep it short!*
+Your gut feeling is right about one thing: **don't let the C++ build drift into MSVC-only habits.**
+* Set up a lightweight Ubuntu 24.04 / Debian 13 environment (WSL2 with WSLg on your Windows 11 machine is enough to start, plus a 25-line GitHub Actions workflow that builds both MSVC and GCC 14 on every push).
+* Verify Milestone 1 builds and runs there. **Stop there for Linux for now** — design and prove the UX on your main daily OS (Windows 11) before tackling Wayland portals.
+
+#### Step 2: Thin Slice of Dimension 4 + Dimension 3 (Tray + Global Hotkey + Dummy Text Injection)
+Before touching audio or HTTP, solve the **hardest desktop-integration problem** on Windows:
+* Put `mesharet.exe` in the Windows System Tray (using your Kategory `favicon.ico`, with a small "Exit" menu).
+* Register a global hotkey (and decide whether to use e.g. `Ctrl+Shift+Space` or a low-level hook for `Win+H`).
+* When pressed, inject a static test string (including German umlauts `ÄÖÜß`, punctuation, and newlines) into the currently focused window.
+* **Why second:** Within one milestone, you can click into **Chrome, Google Sheets, Excel, Word, and PowerShell**, press the hotkey, and immediately see where `SendInput` vs. clipboard-paste succeeds or fails in real life.
+
+#### Step 3: Dimension 2 via `mesharet-cli` First, Then Wired Into the Tray App (Audio in RAM + Mistral)
+* Implement OS config loading (`%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json` for the Mistral API key), in-memory audio capture (`miniaudio`), and HTTPS upload to Mistral inside `core/` + `platform/`.
+* Verify it cleanly via `mesharet-cli` first (press hotkey/Enter $\rightarrow$ record in RAM $\rightarrow$ print transcript to `stdout`), then plug it into Step 2's hotkey/tray loop.
+* **Result:** At the end of Step 3, **you already have a usable daily-driver dictation tool on Windows 11!**
+
+#### Step 4: Full Linux Desktop Parity (X11 & Wayland Adapters)
+* With `core/` (audio + config + Mistral client) already working cross-platform and your `platform/` interfaces battle-tested on Windows, implement the Linux tray, hotkey, and text-injection adapters on a full graphical Linux setup (testing both X11 and Wayland).
+
+---
+
+**Summary of my counsel:** Validate the **Linux build** briefly next (Step 1) so your cross-platform foundation is proven, then immediately tackle **Hotkey + Text Injection into Excel/Browser** (Step 2) before **Audio + Mistral** (Step 3), because focus-free text injection into complex apps like Google Sheets and Excel is where the trickiest edge cases live.
+
 ## Open
 
 ### Ideas
@@ -15,8 +59,8 @@
 ### UI
 
 ### Installation
-- [ ] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
 - [ ] Upload to GitHub
+- [ ] GitHub Actions CI
 - [ ] Later ans maybe: Enable GitHub Actions CI/CD for Windows and Linux/WSL (Ninja + CTest)
 
 ### Internal
@@ -25,12 +69,14 @@
 ## Deferred
 
 ## In Progress
-- [ ] Learn to build project using CMakePresets.json (version 6) with Ninja generator on Windows (MSVC) and Linux/WSL (GCC 14+)
 - [ ] Build and run `mesharet-cli` and `mesharet` executables on Windows and Linux/WSL, verifying that the "Hello World" message is displayed correctly in all three modes (CLI, Windows GUI, Linux GUI)
-- [ ] Set indentation to 4 in VS Code and add `.editorconfig` for cross-editor consistency
-- [ ] Milestone 1: C++23 project skeleton, dual entry points (`mesharet` & `mesharet-cli`), CMake/Ninja presets, and `CTest` verification
+- [ ] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
+- [ ] Clarify what to do with the kategory.svg logo. I think it should be GPLed too.
 
 ## Done
+- [x] Set indentation to 4 in VS Code and add `.editorconfig` for cross-editor consistency
+- [x] Learn to build project using CMakePresets.json (version 6) with Ninja generator on Windows (MSVC) and Linux/WSL (GCC 14+)
+- [x] Milestone 1: C++23 project skeleton, dual entry points (`mesharet` & `mesharet-cli`), CMake/Ninja presets, and `CTest` verification
 
 ### Issues
 

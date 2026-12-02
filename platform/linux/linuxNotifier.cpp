@@ -1,13 +1,14 @@
 #include "platform/linux/linuxNotifier.hpp"
-#include "platform/consoleNotifier.hpp"
 
-#include <cstdlib>
-#include <string>
-#include <vector>
+#include "platform/consoleNotifier.hpp"
 
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <cstdlib>
+#include <string>
+#include <vector>
 
 namespace mesharet::platform {
 
@@ -16,8 +17,8 @@ namespace {
 [[nodiscard]] bool hasGraphicalDisplay() {
     const char* display = std::getenv("DISPLAY");
     const char* waylandDisplay = std::getenv("WAYLAND_DISPLAY");
-    return (display != nullptr && display[0] != '\0')
-        || (waylandDisplay != nullptr && waylandDisplay[0] != '\0');
+    return (display != nullptr && display[0] != '\0') ||
+           (waylandDisplay != nullptr && waylandDisplay[0] != '\0');
 }
 
 [[nodiscard]] bool tryRunDialogCommand(std::vector<std::string> arguments) {
@@ -56,15 +57,14 @@ namespace {
 
 } // namespace
 
-std::expected<void, std::string> LinuxNotifier::notify(
-    std::string_view title,
-    std::string_view message
-) const {
+std::expected<void, std::string> LinuxNotifier::notify(std::string_view title,
+                                                       std::string_view message) const {
     if (hasGraphicalDisplay()) {
         const std::string titleStr{title};
         const std::string messageStr{message};
 
-        if (tryRunDialogCommand({"zenity", "--info", "--title=" + titleStr, "--text=" + messageStr})) {
+        if (tryRunDialogCommand(
+                {"zenity", "--info", "--title=" + titleStr, "--text=" + messageStr})) {
             return {};
         }
         if (tryRunDialogCommand({"kdialog", "--title", titleStr, "--msgbox", messageStr})) {

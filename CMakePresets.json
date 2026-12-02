@@ -8,8 +8,8 @@
     "configurePresets": [
         {
             "name": "windows",
-            "displayName": "Windows (MSVC + Ninja, KATEGORY_TEMPORARY)",
-            "description": "Out-of-source Windows build under KATEGORY_TEMPORARY/mesharet/build/windows",
+            "displayName": "Windows Debug (MSVC + Ninja, KATEGORY_TEMPORARY)",
+            "description": "Out-of-source Windows Debug build under KATEGORY_TEMPORARY/mesharet/build/windows",
             "generator": "Ninja",
             "binaryDir": "$env{KATEGORY_TEMPORARY}/mesharet/build/${presetName}",
             "condition": {
@@ -33,9 +33,18 @@
             }
         },
         {
+            "name": "windowsRelease",
+            "displayName": "Windows Release (MSVC + Ninja, KATEGORY_TEMPORARY)",
+            "description": "Out-of-source Windows Release build under KATEGORY_TEMPORARY/mesharet/build/windowsRelease",
+            "inherits": "windows",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
             "name": "windowsLocal",
-            "displayName": "Windows Local (MSVC + Ninja, fallback)",
-            "description": "Fallback Windows build in ./build/windowsLocal when KATEGORY_TEMPORARY is not set",
+            "displayName": "Windows Local Debug (MSVC + Ninja, fallback)",
+            "description": "Fallback Windows Debug build in ./build/windowsLocal when KATEGORY_TEMPORARY is not set",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
             "condition": {
@@ -49,9 +58,18 @@
             }
         },
         {
+            "name": "windowsLocalRelease",
+            "displayName": "Windows Local Release (MSVC + Ninja, fallback)",
+            "description": "Fallback Windows Release build in ./build/windowsLocalRelease when KATEGORY_TEMPORARY is not set",
+            "inherits": "windowsLocal",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
             "name": "linux",
-            "displayName": "Linux / WSL (GCC 14+ + Ninja, KATEGORY_TEMPORARY)",
-            "description": "Out-of-source Linux build under KATEGORY_TEMPORARY/mesharet/build/linux",
+            "displayName": "Linux / WSL Debug (GCC 14+ + Ninja, KATEGORY_TEMPORARY)",
+            "description": "Out-of-source Linux Debug build under KATEGORY_TEMPORARY/mesharet/build/linux",
             "generator": "Ninja",
             "binaryDir": "$env{KATEGORY_TEMPORARY}/mesharet/build/${presetName}",
             "condition": {
@@ -75,9 +93,18 @@
             }
         },
         {
+            "name": "linuxRelease",
+            "displayName": "Linux / WSL Release (GCC 14+ + Ninja, KATEGORY_TEMPORARY)",
+            "description": "Out-of-source Linux Release build under KATEGORY_TEMPORARY/mesharet/build/linuxRelease",
+            "inherits": "linux",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
             "name": "linuxLocal",
-            "displayName": "Linux / WSL Local (GCC 14+ + Ninja, fallback)",
-            "description": "Fallback Linux build in ./build/linuxLocal when KATEGORY_TEMPORARY is not set",
+            "displayName": "Linux / WSL Local Debug (GCC 14+ + Ninja, fallback)",
+            "description": "Fallback Linux Debug build in ./build/linuxLocal when KATEGORY_TEMPORARY is not set",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
             "condition": {
@@ -89,6 +116,15 @@
                 "CMAKE_BUILD_TYPE": "Debug",
                 "CMAKE_CXX_COMPILER": "g++"
             }
+        },
+        {
+            "name": "linuxLocalRelease",
+            "displayName": "Linux / WSL Local Release (GCC 14+ + Ninja, fallback)",
+            "description": "Fallback Linux Release build in ./build/linuxLocalRelease when KATEGORY_TEMPORARY is not set",
+            "inherits": "linuxLocal",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
         }
     ],
     "buildPresets": [
@@ -97,22 +133,45 @@
             "configurePreset": "windows"
         },
         {
+            "name": "windowsRelease",
+            "configurePreset": "windowsRelease"
+        },
+        {
             "name": "windowsLocal",
             "configurePreset": "windowsLocal"
+        },
+        {
+            "name": "windowsLocalRelease",
+            "configurePreset": "windowsLocalRelease"
         },
         {
             "name": "linux",
             "configurePreset": "linux"
         },
         {
+            "name": "linuxRelease",
+            "configurePreset": "linuxRelease"
+        },
+        {
             "name": "linuxLocal",
             "configurePreset": "linuxLocal"
+        },
+        {
+            "name": "linuxLocalRelease",
+            "configurePreset": "linuxLocalRelease"
         }
     ],
     "testPresets": [
         {
             "name": "windows",
             "configurePreset": "windows",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "windowsRelease",
+            "configurePreset": "windowsRelease",
             "output": {
                 "outputOnFailure": true
             }
@@ -125,6 +184,13 @@
             }
         },
         {
+            "name": "windowsLocalRelease",
+            "configurePreset": "windowsLocalRelease",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
             "name": "linux",
             "configurePreset": "linux",
             "output": {
@@ -132,8 +198,22 @@
             }
         },
         {
+            "name": "linuxRelease",
+            "configurePreset": "linuxRelease",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
             "name": "linuxLocal",
             "configurePreset": "linuxLocal",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "linuxLocalRelease",
+            "configurePreset": "linuxLocalRelease",
             "output": {
                 "outputOnFailure": true
             }
