@@ -63,7 +63,7 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
 * **Build System:** Target-based CMake (>= 3.25) with **Ninja** and `CMakePresets.json` (version 6).
 * **Compilers:**
   * **Windows:** MSVC (Visual Studio 2022 17.7+ / Build Tools) with `/utf-8`.
-  * **Linux / WSL:** GCC >= 14 (`g++`).
+  * **Linux / WSL:** GCC >= 14 (`g++`); Debian 13+ toolchain & WSL2 quick reference (including `zenity` and `at-spi2-core` for clean GTK 4 dialogs) is documented in `docs/linuxSetup.md`.
 * **Layered Architecture:**
   * `core/` (`mesharetCore` static library): 100% platform-independent C++23 (`std::expected`, `std::println`).
   * `platform/`: OS-specific adapters behind C++23 interfaces (`platform/windows/`, `platform/linux/`).

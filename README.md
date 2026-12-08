@@ -59,6 +59,8 @@ Run the executables (adjust path if using `windowsLocal`):
 
 ### Linux / WSL (GCC 14+ + Ninja)
 
+For a concise step-by-step Debian 13 / WSL2 setup and quick reference (required packages including `zenity` and `at-spi2-core`, `/mnt/c/` paths, and all three run modes), see [docs/linuxSetup.md](docs/linuxSetup.md).
+
 ```bash
 # With KATEGORY_TEMPORARY set:
 cmake --preset linux
