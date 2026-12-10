@@ -60,6 +60,8 @@ endif()
 add_library(mesharetCore STATIC
     core/greeting.hpp
     core/greeting.cpp
+    core/interactionModel.hpp
+    core/interactionModel.cpp
 )
 target_include_directories(mesharetCore
     PUBLIC
@@ -72,6 +74,7 @@ target_link_libraries(mesharetCore PRIVATE mesharetWarnings)
 # 2. Platform adapter library (OS-specific glue code)
 # ------------------------------------------------------------------------------
 add_library(mesharetPlatform STATIC
+    platform/desktopApp.hpp
     platform/notifier.hpp
     platform/consoleNotifier.hpp
     platform/consoleNotifier.cpp
@@ -79,12 +82,21 @@ add_library(mesharetPlatform STATIC
 
 if(WIN32)
     target_sources(mesharetPlatform PRIVATE
+        platform/windows/resource.hpp
+        platform/windows/windowsDesktopApp.hpp
+        platform/windows/windowsDesktopApp.cpp
+        platform/windows/windowsMiniHud.hpp
+        platform/windows/windowsMiniHud.cpp
         platform/windows/windowsNotifier.hpp
         platform/windows/windowsNotifier.cpp
+        platform/windows/windowsTextInjector.hpp
+        platform/windows/windowsTextInjector.cpp
     )
-    target_link_libraries(mesharetPlatform PRIVATE user32)
+    target_link_libraries(mesharetPlatform PRIVATE user32 gdi32 shell32 dwmapi)
 elseif(UNIX)
     target_sources(mesharetPlatform PRIVATE
+        platform/linux/linuxDesktopApp.hpp
+        platform/linux/linuxDesktopApp.cpp
         platform/linux/linuxNotifier.hpp
         platform/linux/linuxNotifier.cpp
     )
@@ -104,6 +116,7 @@ if(WIN32)
     add_executable(mesharet WIN32
         src/mainGui.cpp
         platform/windows/mesharet.manifest
+        platform/windows/mesharet.rc
     )
     if(MSVC)
         # Allow standard int main() while keeping /SUBSYSTEM:WINDOWS (no console flash)

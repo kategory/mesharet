@@ -1,4 +1,5 @@
-#include "core/greeting.hpp"
+#include "core/interactionModel.hpp"
+#include "platform/desktopApp.hpp"
 #include "platform/notifier.hpp"
 
 #include <cstdio>
@@ -8,16 +9,15 @@
 
 int main() {
     try {
-        const auto greeting = mesharet::core::getGreeting();
-        if (!greeting) {
-            std::println(stderr, "Error: {}", greeting.error());
-            return EXIT_FAILURE;
-        }
-
-        const auto notifier = mesharet::platform::createGuiNotifier();
-        const auto result = notifier->notify("mesharet", *greeting);
+        const auto app = mesharet::platform::createDesktopApp(mesharet::core::InteractionConfig{});
+        const auto result = app->run();
         if (!result) {
             std::println(stderr, "Error: {}", result.error());
+            const auto notifier = mesharet::platform::createGuiNotifier();
+            if (const auto notifyResult = notifier->notify("mesharet - Error", result.error());
+                !notifyResult) {
+                std::println(stderr, "Notification error: {}", notifyResult.error());
+            }
             return EXIT_FAILURE;
         }
 
