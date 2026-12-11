@@ -38,7 +38,7 @@ constexpr COLORREF colorDarkBlue = RGB(25, 118, 225); // #1976E1
 constexpr COLORREF colorWhite = RGB(255, 255, 255);   // #FFFFFF
 constexpr COLORREF colorBlack = RGB(0, 0, 0);         // #000000
 
-constexpr int baseHudWidth = 468;
+constexpr int baseHudWidth = 496;
 constexpr int baseHudHeight = 70;
 constexpr int baseBottomMargin = 28;
 
@@ -89,10 +89,8 @@ WindowsMiniHud::~WindowsMiniHud() {
 }
 
 std::expected<void, std::string>
-WindowsMiniHud::create(std::function<void()> onSimulateSpeechCallback,
-                       std::function<void()> onCycleModeCallback,
+WindowsMiniHud::create(std::function<void()> onCycleModeCallback,
                        std::function<void()> onStopCallback) {
-    onSimulateSpeech = std::move(onSimulateSpeechCallback);
     onCycleMode = std::move(onCycleModeCallback);
     onStop = std::move(onStopCallback);
 
@@ -256,8 +254,12 @@ void WindowsMiniHud::paint() {
     FillRect(memDc, &clientRect, bgBrush);
     DeleteObject(bgBrush);
 
-    const COLORREF borderColor =
-        (visualState == HudVisualState::clipboardAlert) ? colorOrange : colorGray40;
+    COLORREF borderColor = colorGray40;
+    if (visualState == HudVisualState::clipboardAlert) {
+        borderColor = colorOrange;
+    } else if (visualState == HudVisualState::processing) {
+        borderColor = colorDarkBlue;
+    }
     HBRUSH borderBrush = CreateSolidBrush(borderColor);
     FrameRect(memDc, &clientRect, borderBrush);
     DeleteObject(borderBrush);
@@ -277,11 +279,14 @@ void WindowsMiniHud::paint() {
     const int topRowHeight = scaleDpi(24, dpi);
     const int dotY = padY + ((topRowHeight - dotSize) / 2);
 
-    COLORREF dotColor = colorRed;
-    const wchar_t* titleText = L"mesharet \u00B7 SPEECH READY";
-    if (visualState == HudVisualState::listeningFree) {
-        dotColor = colorGreen;
-        titleText = L"mesharet \u00B7 LISTENING";
+    COLORREF dotColor = colorGreen;
+    const wchar_t* titleText = L"mesharet \u00B7 LISTENING";
+    if (visualState == HudVisualState::speechReady) {
+        dotColor = colorRed;
+        titleText = L"mesharet \u00B7 SPEECH READY";
+    } else if (visualState == HudVisualState::processing) {
+        dotColor = colorDarkBlue;
+        titleText = L"mesharet \u00B7 PROCESSING";
     } else if (visualState == HudVisualState::clipboardAlert) {
         dotColor = colorOrange;
         titleText = L"mesharet \u00B7 COPIED";
@@ -297,7 +302,6 @@ void WindowsMiniHud::paint() {
     DeleteObject(dotPen);
     DeleteObject(dotBrush);
 
-    speechButtonRect = {};
     modeButtonRect = {};
     stopButtonRect = {};
 
@@ -320,7 +324,7 @@ void WindowsMiniHud::paint() {
         rightEdge = stopRect.left - gap;
 
         // Mode pill (clickable, Kategory Dark Blue)
-        const int modeWidth = scaleDpi(96, dpi);
+        const int modeWidth = scaleDpi(108, dpi);
         RECT modeRect{rightEdge - modeWidth, pillTop, rightEdge, pillTop + pillHeight};
         modeButtonRect = {modeRect.left, modeRect.top, modeRect.right, modeRect.bottom};
         drawRoundedPill(memDc, modeRect, pillRadius, colorDarkBlue);
@@ -329,15 +333,22 @@ void WindowsMiniHud::paint() {
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         rightEdge = modeRect.left - gap;
 
-        // Speech buffer indicator pill: glows Kategory Orange when speech is buffered,
-        // subtle Gray when empty (also clickable in the prototype to simulate speech).
-        const int speechWidth = scaleDpi(76, dpi);
+        // Persistent Speech Buffer Indicator pill (non-clickable live status):
+        // Kategory Orange when speech is buffered, Dark Blue when AI is processing, Gray when empty.
+        const int speechWidth = scaleDpi(68, dpi);
         RECT speechRect{rightEdge - speechWidth, pillTop, rightEdge, pillTop + pillHeight};
-        speechButtonRect = {speechRect.left, speechRect.top, speechRect.right, speechRect.bottom};
-        const bool hasSpeechBuffered = (visualState == HudVisualState::speechReady);
-        const COLORREF speechBg = hasSpeechBuffered ? colorOrange : colorGray40;
-        const COLORREF speechFg = hasSpeechBuffered ? colorBlack : colorWhite;
-        const wchar_t* speechLabel = hasSpeechBuffered ? L"Speech" : L"+ Speech";
+        COLORREF speechBg = colorGray40;
+        COLORREF speechFg = colorWhite;
+        const wchar_t* speechLabel = L"Mic";
+        if (visualState == HudVisualState::speechReady) {
+            speechBg = colorOrange;
+            speechFg = colorBlack;
+            speechLabel = L"Speech";
+        } else if (visualState == HudVisualState::processing) {
+            speechBg = colorDarkBlue;
+            speechFg = colorWhite;
+            speechLabel = L"AI...";
+        }
         drawRoundedPill(memDc, speechRect, pillRadius, speechBg);
         SetTextColor(memDc, speechFg);
         DrawTextW(memDc, speechLabel, -1, &speechRect,
@@ -372,9 +383,7 @@ void WindowsMiniHud::paint() {
 }
 
 bool WindowsMiniHud::isOverClickablePill(int x, int y) const noexcept {
-    return pointInHitRect(x, y, speechButtonRect.left, speechButtonRect.top, speechButtonRect.right,
-                          speechButtonRect.bottom) ||
-           pointInHitRect(x, y, modeButtonRect.left, modeButtonRect.top, modeButtonRect.right,
+    return pointInHitRect(x, y, modeButtonRect.left, modeButtonRect.top, modeButtonRect.right,
                           modeButtonRect.bottom) ||
            pointInHitRect(x, y, stopButtonRect.left, stopButtonRect.top, stopButtonRect.right,
                           stopButtonRect.bottom);
@@ -422,14 +431,6 @@ void WindowsMiniHud::handleMouseMove() {
 void WindowsMiniHud::handleLeftButtonUp(int x, int y) {
     if (dragging) {
         cancelDrag();
-        return;
-    }
-
-    if (pointInHitRect(x, y, speechButtonRect.left, speechButtonRect.top, speechButtonRect.right,
-                       speechButtonRect.bottom)) {
-        if (onSimulateSpeech) {
-            onSimulateSpeech();
-        }
         return;
     }
 

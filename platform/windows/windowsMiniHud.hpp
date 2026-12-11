@@ -13,6 +13,7 @@ namespace mesharet::platform {
 enum class HudVisualState : std::uint8_t {
     speechReady,
     listeningFree,
+    processing,
     clipboardAlert,
 };
 
@@ -27,8 +28,7 @@ public:
     WindowsMiniHud& operator=(WindowsMiniHud&&) = delete;
 
     [[nodiscard]] std::expected<void, std::string>
-    create(std::function<void()> onSimulateSpeechCallback,
-           std::function<void()> onCycleModeCallback, std::function<void()> onStopCallback);
+    create(std::function<void()> onCycleModeCallback, std::function<void()> onStopCallback);
     void destroy();
 
     void show(HudVisualState state, std::string_view modeBadge, std::string_view statusText);
@@ -40,10 +40,9 @@ public:
 
 private:
     HWND__* windowHandle{nullptr};
-    HudVisualState visualState{HudVisualState::speechReady};
-    std::wstring modeBadgeText{L"R - Raw"};
-    std::wstring statusLineText{L"Speech ready"};
-    std::function<void()> onSimulateSpeech;
+    HudVisualState visualState{HudVisualState::listeningFree};
+    std::wstring modeBadgeText{L"P - Proofread"};
+    std::wstring statusLineText{L"Listening"};
     std::function<void()> onCycleMode;
     std::function<void()> onStop;
 
@@ -54,7 +53,6 @@ private:
         long bottom{0};
     };
 
-    HitRect speechButtonRect{};
     HitRect modeButtonRect{};
     HitRect stopButtonRect{};
 

@@ -46,11 +46,31 @@ Before touching audio or HTTP, solve the **hardest desktop-integration problem**
 
 ## Open
 
+### Next Steps
+- [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
+- [ ] Model Selection
+- [ ] Itroduce 4 modes: Verbatim, Proofread, Editorial, Commandline
+- [ ] Fullstop should not apear, if it is not a sentence
+- [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
+- [ ] Allow static language sele selection
+
 ### Ideas
 - [ ] Audio recording in RAM (cross-platform capture backend)
 - [ ] AI API client integration (Gemini Flash / Mistral)
 - [ ] Universal keyboard text insertion (Windows SendInput / Linux X11 & Wayland)
 - [ ] Define C++/CMake release packaging workflow (`dist/` deliverables)
+- [ ] Use (configurable) context bias for transcribe
+- [ ] Use (configurable) prompt amendments for editorial LLM
+- [ ] 
+- [ ] 
+- [ ] 
+- [ ] Modes:
+| Mode Name (UI / Config) | Behavior in Mesharet |
+| :--- | :--- |
+| **`Verbatim`** *(or `Raw`)* | Unmodified raw transcript without editorial changes |
+| **`Proofread`** | Spelling, punctuation, and obvious slips of the tongue only |
+| **`Copyedit`** | Standard copyediting (grammar, style, and flow while preserving voice) |
+| **`Editorial`** *(or `Substantive Edit`)* | Deep editorial revision including restructuring and fact-checking |
 
 ### Issues
 
@@ -69,11 +89,12 @@ Before touching audio or HTTP, solve the **hardest desktop-integration problem**
 ## Deferred
 
 ## In Progress
-- [ ] Build and run `mesharet-cli` and `mesharet` executables on Windows and Linux/WSL, verifying that the "Hello World" message is displayed correctly in all three modes (CLI, Windows GUI, Linux GUI)
+- [ ] First audio und LLM
 - [ ] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
 - [ ] Clarify what to do with the kategory.svg logo. I think it should be GPLed too.
 
 ## Done
+- [x] Build and run `mesharet-cli` and `mesharet` executables on Windows and Linux/WSL, verifying that the "Hello World" message is displayed correctly in all three modes (CLI, Windows GUI, Linux GUI)
 - [x] Set indentation to 4 in VS Code and add `.editorconfig` for cross-editor consistency
 - [x] Learn to build project using CMakePresets.json (version 6) with Ninja generator on Windows (MSVC) and Linux/WSL (GCC 14+)
 - [x] Milestone 1: C++23 project skeleton, dual entry points (`mesharet` & `mesharet-cli`), CMake/Ninja presets, and `CTest` verification

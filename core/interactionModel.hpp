@@ -13,7 +13,8 @@ enum class Stage : std::uint8_t {
 
 enum class DictationMode : std::uint8_t {
     rawTranscript,
-    lightPolish,
+    proofread,
+    copyEdit,
     editorial,
     commandLine,
 };
@@ -43,18 +44,18 @@ enum class FollowUpKey : std::uint8_t {
 };
 
 struct InteractionConfig {
-    std::string staticTestText{"Hello from mesharet"};
-    DictationMode initialMode{DictationMode::rawTranscript};
+    DictationMode initialMode{DictationMode::proofread};
     bool doubleEnterSafety{false};
-    // Prototype convenience (no live microphone yet): arm simulated speech upon entering Stage 1.
-    bool startWithSimulatedSpeech{true};
 };
 
 struct InteractionAction {
     bool consumed{true};
-    std::string textToInsert{};
+    bool commitBufferedAudio{false};
+    bool appendTrailingSpace{false};
+    bool discardBufferedAudio{false};
+    bool rescuePendingToClipboard{false};
+    bool sendFollowUpImmediately{false};
     FollowUpKey followUpKey{FollowUpKey::none};
-    std::string textToCopyToClipboard{};
     bool cancelPendingPipeline{false};
     Stage nextStage{Stage::idle};
     bool hasSpeechAfter{false};
@@ -84,7 +85,6 @@ public:
     [[nodiscard]] InteractionAction enterListening();
     [[nodiscard]] InteractionAction exitListening();
     [[nodiscard]] InteractionAction setHasSpeech(bool speechAvailable);
-    [[nodiscard]] InteractionAction simulateSpeech();
     [[nodiscard]] InteractionAction setMode(DictationMode mode);
     [[nodiscard]] InteractionAction cycleMode();
     [[nodiscard]] InteractionAction handleControlKey(ControlKey key);
@@ -94,7 +94,7 @@ public:
 private:
     InteractionConfig interactionConfig;
     Stage stage{Stage::idle};
-    DictationMode mode{DictationMode::rawTranscript};
+    DictationMode mode{DictationMode::proofread};
     bool speechPending{false};
     bool awaitingSecondEnter{false};
 };

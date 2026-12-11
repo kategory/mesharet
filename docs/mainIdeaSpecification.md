@@ -37,8 +37,9 @@ The goal is an uninterrupted **Power Flow** for prose, bullet points, spreadshee
   * **All keys**—including `Space`, `Enter`, Numpad `Enter`, `Shift + Enter`, `Tab`, `Backspace`, and Arrow keys (`↑ ↓ ← →`)—pass **1:1 straight through** to the target application.
   * This allows typing multi-word phrases (`A B C`), fixing typos with `Backspace`, and freely navigating cells/lines without leaving Stage 1.
   * Only **`Esc`** (and the global hotkey `Ctrl + Shift + H`) always exits Stage 1 back to Stage 0 regardless of `hasSpeech`.
-* **Prototype note (before live microphone/VAD integration):**
-  * Entering Stage 1 arms a simulated utterance (`hasSpeech = true`) for immediate testing; every commit or `Backspace` resets `hasSpeech = false`. Additional utterances can be simulated via **`Left Alt + S`**, **`F9`**, or the non-focus-stealing **`[+ Speech]`** button on the Mini-HUD.
+* **Live audio buffering (automatic VAD + pre-roll):**
+  * Entering Stage 1 starts capturing microphone audio in RAM (16 kHz mono PCM) with a ~450 ms pre-roll ring buffer and lightweight RMS Voice Activity Detection.
+  * Silence keeps `hasSpeech == false` (all keys pass through 1:1); normal typing while `hasSpeech == false` briefly gates VAD so keyboard clicks do not trigger speech. Sustained speech flips `hasSpeech = true` and lights the HUD indicator pill **Kategory Orange (`#FF7E00`)**.
 
 ### 2.2 Control Keys When `hasSpeech == true`
 
@@ -76,11 +77,11 @@ In CLI/terminal mode, `Enter` defaults to **inserting text only** without passin
 
 ## 4. Modes & Configurability
 
-* **Lean Out-of-the-Box Set (3–4 Core Modes):**
-  1. **Raw Transcript:** Fast transcription without editorial changes (at most basic spelling/punctuation cleanup).
-  2. **Light Polish:** Transcription with light linguistic smoothing.
-  3. **Editorial / Fact-Check:** Transcription with substantive revision and fact-checking.
-  4. **Command Line:** Context-aware transcription for shell commands, flags, and file paths.
+* **Lean Out-of-the-Box Set (Core Modes):**
+  1. **Raw Transcript (`R - Raw`):** Fast speech-to-text transcription without LLM revision.
+  2. **Proofread (`P - Proofread`):** Transcription + LLM spelling, punctuation, and grammar correction (preserving exact spoken language and wording).
+  3. **Copy Edit (`C - Copy Edit`) / Editorial (`E - Editorial`):** Planned deeper stylistic and substantive revision modes.
+  4. **Command Line (`T - Terminal`):** Context-aware transcription for shell commands, flags, and file paths (`Enter` inserts without executing).
 * **Extensible Profile System:**
   * Users can create any number of custom modes (e.g., *PowerShell*, *Bash with personal voice aliases*, *Translation*).
   * Each mode configures: name/shortcut label, system prompt, model choice (fast vs. thorough), `Enter` behavior (pass-through vs. insert-only), and keybinding.

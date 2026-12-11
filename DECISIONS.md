@@ -91,3 +91,26 @@ Mesharet targets **Windows 11**, **Linux (Wayland GUI)**, and **Linux CLI / Bash
 2. **Clean `core/` vs. `platform/` boundary:** All interaction state transitions live in platform-independent `mesharet::core::InteractionController`, emitting abstract intents consumed by thin OS adapters in `platform/`.
 3. **Deterministic Spacing:** Mesharet never inspects characters around the cursor and never prepends a leading space. `Space` appends exactly one trailing space; all other commit keys append none; manual typing (`hasSpeech == false`) passes through 1:1.
 4. **Deferred Pure-Mouse Controls:** Dedicated mouse-button commit triggers (Mouse 4/5, Unix middle click) are deferred to the backlog so left-clicks remain completely unintercepted and Wayland-compatible.
+
+---
+
+## ADR-006: In-RAM `miniaudio` Capture + Pre-Roll VAD, Async FIFO Mistral Pipeline & Pinned `FetchContent` Dependencies
+
+* **Date:** 2026-12-11
+* **Status:** Accepted
+
+### Context
+Moving from Milestone 2's simulated-speech prototype to live end-to-end dictation requires:
+1. Capturing microphone audio strictly in RAM (zero disk writes) on both Windows and Linux while preserving `hasSpeech == false` free-typing semantics without manual trigger hotkeys (`F9` / `Alt+S`).
+2. Calling Mistral's batch transcription (`voxtral-mini-transcribe-3-0`) and revision LLM (`mistral-small-2603`) over HTTPS without ever blocking Windows' `WH_KEYBOARD_LL` hook thread or losing spoken utterances during focus changes.
+3. Keeping external third-party headers out of the Git repository while guaranteeing deterministic, non-drifting builds.
+
+### Alternatives Considered
+1. **Vendoring third-party headers in Git vs. CMake `FetchContent` with pinned release URLs:** Committing external libraries bloats the repository; unpinned `FetchContent` (`main`/`latest`) risks surprise breakages. Pinning exact release archives (`nlohmann/json` `v3.12.0`, `miniaudio` `0.11.26`) inside `<KATEGORY_TEMPORARY>/mesharet/build/<preset>/_deps` keeps the repository clean and upgrades strictly intentional.
+2. **Pulling `libcurl` + OpenSSL on Windows vs. OS-native `WinHTTP` behind `core::IHttpClient`:** `WinHTTP` ships with Windows (TLS 1.3 + system proxy support, zero extra DLLs/vcpkg setup) while `core::MistralClient` stays 100% platform-independent and unit-testable via a mock `IHttpClient`.
+3. **Always running the revision LLM vs. mode-controlled pipeline (`Raw` = STT only, `Proofread` = STT + LLM with `reasoning_effort: "none"`):** Skipping the LLM in `R - Raw` provides a fast baseline and side-by-side latency/quality comparison against `P - Proofread`. Disabling reasoning (`"none"`) prevents reasoning-trace latency spikes in live dictation.
+
+### Decision
+1. Centralize model identifiers, API base URL, `reasoning_effort`, and mode prompts in `core/aiConfig.{hpp,cpp}` (future foundation for per-mode overrides in `%APPDATA%\mesharet\config.json` and ad-hoc spoken session prompts).
+2. Capture 16 kHz mono 16-bit PCM audio strictly in RAM via `miniaudio` (`platform/miniaudioCapture.*`) feeding `core/vadAudioBuffer.*` (450 ms pre-roll ring buffer, RMS VAD, 300 ms typing-click suppression gate) and encode RIFF/WAVE in RAM via `core/wavEncoder.*`.
+3. Execute Mistral HTTPS calls on a dedicated FIFO background worker thread (`platform/windows/windowsDesktopApp.cpp`) using `WinHTTP` (`platform/windows/windowsHttpClient.*`). Completed results check a monotonic target generation counter and current foreground window before injecting—automatically routing stale or interrupted utterances to the clipboard instead of typing into the wrong window.

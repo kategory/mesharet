@@ -21,6 +21,31 @@ endif()
 
 option(mesharetBuildTests "Build mesharet unit tests" ON)
 
+# ------------------------------------------------------------------------------
+# External header-only dependencies (pinned release versions via FetchContent,
+# stored strictly inside the out-of-source build directory under _deps/)
+# ------------------------------------------------------------------------------
+include(FetchContent)
+
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+set(JSON_Install OFF CACHE INTERNAL "")
+FetchContent_Declare(
+    nlohmann_json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+FetchContent_Declare(
+    miniaudio
+    URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(miniaudio)
+
+add_library(mesharetMiniaudio INTERFACE)
+target_include_directories(mesharetMiniaudio SYSTEM INTERFACE "${miniaudio_SOURCE_DIR}")
+
 # Collect Git commit hash and UTC build timestamp for versionInfo.hpp
 find_package(Git QUIET)
 set(mesharetGitCommit "unknown")
@@ -58,23 +83,40 @@ endif()
 # 1. Core static library (100% platform-independent C++23)
 # ------------------------------------------------------------------------------
 add_library(mesharetCore STATIC
+    core/aiConfig.hpp
+    core/aiConfig.cpp
     core/greeting.hpp
     core/greeting.cpp
+    core/httpClient.hpp
     core/interactionModel.hpp
     core/interactionModel.cpp
+    core/mistralClient.hpp
+    core/mistralClient.cpp
+    core/vadAudioBuffer.hpp
+    core/vadAudioBuffer.cpp
+    core/wavEncoder.hpp
+    core/wavEncoder.cpp
 )
 target_include_directories(mesharetCore
     PUBLIC
         "${CMAKE_SOURCE_DIR}"
         "${CMAKE_BINARY_DIR}/generated"
 )
-target_link_libraries(mesharetCore PRIVATE mesharetWarnings)
+target_link_libraries(mesharetCore
+    PRIVATE
+        mesharetWarnings
+        nlohmann_json::nlohmann_json
+)
 
 # ------------------------------------------------------------------------------
 # 2. Platform adapter library (OS-specific glue code)
 # ------------------------------------------------------------------------------
 add_library(mesharetPlatform STATIC
+    platform/audioCapture.hpp
     platform/desktopApp.hpp
+    platform/httpClientFactory.hpp
+    platform/miniaudioCapture.hpp
+    platform/miniaudioCapture.cpp
     platform/notifier.hpp
     platform/consoleNotifier.hpp
     platform/consoleNotifier.cpp
@@ -85,6 +127,8 @@ if(WIN32)
         platform/windows/resource.hpp
         platform/windows/windowsDesktopApp.hpp
         platform/windows/windowsDesktopApp.cpp
+        platform/windows/windowsHttpClient.hpp
+        platform/windows/windowsHttpClient.cpp
         platform/windows/windowsMiniHud.hpp
         platform/windows/windowsMiniHud.cpp
         platform/windows/windowsNotifier.hpp
@@ -92,21 +136,23 @@ if(WIN32)
         platform/windows/windowsTextInjector.hpp
         platform/windows/windowsTextInjector.cpp
     )
-    target_link_libraries(mesharetPlatform PRIVATE user32 gdi32 shell32 dwmapi)
+    target_link_libraries(mesharetPlatform PRIVATE user32 gdi32 shell32 dwmapi winhttp ole32)
 elseif(UNIX)
     target_sources(mesharetPlatform PRIVATE
         platform/linux/linuxDesktopApp.hpp
         platform/linux/linuxDesktopApp.cpp
+        platform/linux/linuxHttpClient.cpp
         platform/linux/linuxNotifier.hpp
         platform/linux/linuxNotifier.cpp
     )
+    target_link_libraries(mesharetPlatform PRIVATE pthread dl m)
 else()
     message(FATAL_ERROR "Unsupported operating system.")
 endif()
 
 target_link_libraries(mesharetPlatform
     PUBLIC mesharetCore
-    PRIVATE mesharetWarnings
+    PRIVATE mesharetWarnings mesharetMiniaudio
 )
 
 # ------------------------------------------------------------------------------

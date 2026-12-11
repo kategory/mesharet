@@ -1,15 +1,27 @@
 #pragma once
 
+#include "core/aiConfig.hpp"
+#include "core/httpClient.hpp"
 #include "core/interactionModel.hpp"
+#include "core/mistralClient.hpp"
+#include "core/vadAudioBuffer.hpp"
+#include "platform/audioCapture.hpp"
 #include "platform/desktopApp.hpp"
 #include "platform/windows/windowsMiniHud.hpp"
 #include "platform/windows/windowsTextInjector.hpp"
 
 #include <array>
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <expected>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <vector>
 
 struct HHOOK__;
 struct HICON__;
@@ -37,7 +49,31 @@ private:
         core::FollowUpKey followUpKey{core::FollowUpKey::none};
     };
 
+    struct PipelineJob {
+        std::uint64_t generation{0};
+        HWND__* targetWindowRoot{nullptr};
+        core::DictationMode mode{core::DictationMode::proofread};
+        std::vector<std::byte> wavBytes;
+        bool appendTrailingSpace{false};
+        core::FollowUpKey followUpKey{core::FollowUpKey::none};
+        bool forceClipboardOnly{false};
+    };
+
+    struct PipelineCompletedResult {
+        std::uint64_t generation{0};
+        HWND__* targetWindowRoot{nullptr};
+        bool appendTrailingSpace{false};
+        core::FollowUpKey followUpKey{core::FollowUpKey::none};
+        bool forceClipboardOnly{false};
+        std::expected<core::DictationResult, std::string> result;
+    };
+
     core::InteractionController controller;
+    core::PipelineConfig pipelineConfig;
+    core::VadAudioBuffer vadBuffer;
+    std::unique_ptr<IAudioCapture> audioCapture;
+    std::unique_ptr<core::IHttpClient> httpClient;
+    std::unique_ptr<core::MistralClient> mistralClient;
     WindowsTextInjector textInjector;
     WindowsMiniHud miniHud;
 
@@ -52,9 +88,18 @@ private:
     bool trayIconAdded{false};
     bool ownsTrayIcon{false};
     std::uint64_t lastWindowSwitchExitTickMs{0};
+    std::uint64_t activeTargetGeneration{1};
     std::array<bool, 256> swallowedVirtualKeys{};
     std::deque<PendingInjection> injectionQueue;
     bool injectionInFlight{false};
+
+    std::mutex pipelineMutex;
+    std::condition_variable pipelineCv;
+    std::deque<PipelineJob> pipelineJobs;
+    std::deque<PipelineCompletedResult> completedResults;
+    bool pipelineStopping{false};
+    std::atomic<std::size_t> inFlightPipelineJobs{0};
+    std::thread pipelineThread;
 
     void cleanup();
     [[nodiscard]] bool addTrayIcon(bool showStartupBalloon);
@@ -62,9 +107,21 @@ private:
     void removeTrayIcon();
     void showTrayContextMenu();
 
+    [[nodiscard]] bool ensureMistralClientReady(std::string& errorMessage);
+    [[nodiscard]] bool startLiveAudioCapture(std::string& errorMessage);
+    void stopLiveAudioCapture();
+    void startPipelineWorker();
+    void stopPipelineWorker();
+    void pipelineWorkerLoop();
+    void enqueueAudioPipelineJob(bool appendTrailingSpace, core::FollowUpKey followUpKey,
+                                 bool forceClipboardOnly);
+    void handlePipelineResults();
+
     [[nodiscard]] bool installStage1Hooks();
     void uninstallStage1Hooks();
     [[nodiscard]] bool isPipelineBusy() const noexcept;
+    [[nodiscard]] HudVisualState currentHudVisualState() const noexcept;
+    void rescueQueuedInjectionsToClipboard();
     void cancelPendingInjections();
     void applyAction(const core::InteractionAction& action);
 

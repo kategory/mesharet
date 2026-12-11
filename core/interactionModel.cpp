@@ -8,9 +8,9 @@ namespace {
 
 [[nodiscard]] std::string listeningStatusForState(bool hasSpeech) {
     if (hasSpeech) {
-        return "Speech ready: Space / Enter / Tab / Arrows / Backspace / Esc";
+        return "Speech buffered: Space / Enter / Tab / Arrows / Backspace / Esc";
     }
-    return "Free typing & nav (Alt+S, F9, or [+ Speech] to simulate speech)";
+    return "Listening (speak to buffer, or type & navigate freely)";
 }
 
 } // namespace
@@ -19,28 +19,32 @@ std::string_view dictationModeLabel(DictationMode mode) noexcept {
     switch (mode) {
         case DictationMode::rawTranscript:
             return "Raw Transcript";
-        case DictationMode::lightPolish:
-            return "Light Polish";
+        case DictationMode::proofread:
+            return "Proofread";
+        case DictationMode::copyEdit:
+            return "Copy Edit";
         case DictationMode::editorial:
-            return "Editorial / Fact-Check";
+            return "Editorial";
         case DictationMode::commandLine:
             return "Command Line";
     }
-    return "Raw Transcript";
+    return "Proofread";
 }
 
 std::string_view dictationModeShortLabel(DictationMode mode) noexcept {
     switch (mode) {
         case DictationMode::rawTranscript:
             return "R - Raw";
-        case DictationMode::lightPolish:
-            return "P - Polish";
+        case DictationMode::proofread:
+            return "P - Proofread";
+        case DictationMode::copyEdit:
+            return "C - Copy Edit";
         case DictationMode::editorial:
             return "E - Editorial";
         case DictationMode::commandLine:
             return "T - Terminal";
     }
-    return "R - Raw";
+    return "P - Proofread";
 }
 
 bool modePassesEnterThroughByDefault(DictationMode mode) noexcept {
@@ -92,23 +96,26 @@ InteractionAction InteractionController::toggleListening() {
 
 InteractionAction InteractionController::enterListening() {
     stage = Stage::listening;
-    speechPending = interactionConfig.startWithSimulatedSpeech;
+    speechPending = false;
     awaitingSecondEnter = false;
     return InteractionAction{
         .consumed = true,
+        .discardBufferedAudio = true,
         .nextStage = stage,
-        .hasSpeechAfter = speechPending,
+        .hasSpeechAfter = false,
         .hudVisible = true,
-        .statusMessage = listeningStatusForState(speechPending),
+        .statusMessage = listeningStatusForState(false),
     };
 }
 
 InteractionAction InteractionController::exitListening() {
+    const bool hadSpeech = speechPending;
     stage = Stage::idle;
     speechPending = false;
     awaitingSecondEnter = false;
     return InteractionAction{
         .consumed = true,
+        .discardBufferedAudio = hadSpeech,
         .nextStage = stage,
         .hasSpeechAfter = false,
         .hudVisible = false,
@@ -142,10 +149,6 @@ InteractionAction InteractionController::setHasSpeech(bool speechAvailable) {
     };
 }
 
-InteractionAction InteractionController::simulateSpeech() {
-    return setHasSpeech(true);
-}
-
 InteractionAction InteractionController::setMode(DictationMode nextMode) {
     mode = nextMode;
     awaitingSecondEnter = false;
@@ -161,15 +164,17 @@ InteractionAction InteractionController::setMode(DictationMode nextMode) {
 InteractionAction InteractionController::cycleMode() {
     switch (mode) {
         case DictationMode::rawTranscript:
+            return setMode(DictationMode::proofread);
+        case DictationMode::proofread:
             return setMode(DictationMode::commandLine);
-        case DictationMode::commandLine:
-            return setMode(DictationMode::rawTranscript);
-        case DictationMode::lightPolish:
+        case DictationMode::copyEdit:
             return setMode(DictationMode::editorial);
         case DictationMode::editorial:
             return setMode(DictationMode::commandLine);
+        case DictationMode::commandLine:
+            return setMode(DictationMode::rawTranscript);
     }
-    return setMode(DictationMode::rawTranscript);
+    return setMode(DictationMode::proofread);
 }
 
 InteractionAction InteractionController::handleControlKey(ControlKey key) {
@@ -201,16 +206,15 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
         case ControlKey::space: {
             speechPending = false;
             awaitingSecondEnter = false;
-            std::string text = interactionConfig.staticTestText;
-            text.push_back(' ');
             return InteractionAction{
                 .consumed = true,
-                .textToInsert = std::move(text),
+                .commitBufferedAudio = true,
+                .appendTrailingSpace = true,
                 .followUpKey = FollowUpKey::none,
                 .nextStage = Stage::listening,
                 .hasSpeechAfter = false,
                 .hudVisible = true,
-                .statusMessage = "Inserted + Space (free typing active)",
+                .statusMessage = "Processing speech (+ Space)...",
             };
         }
         case ControlKey::enter: {
@@ -220,12 +224,13 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
                 awaitingSecondEnter = false;
                 return InteractionAction{
                     .consumed = true,
-                    .textToInsert = interactionConfig.staticTestText,
+                    .commitBufferedAudio = true,
+                    .appendTrailingSpace = false,
                     .followUpKey = FollowUpKey::none,
                     .nextStage = Stage::listening,
                     .hasSpeechAfter = false,
                     .hudVisible = true,
-                    .statusMessage = "Inserted (Terminal: Enter held)",
+                    .statusMessage = "Processing speech (Terminal: Enter held)...",
                 };
             }
 
@@ -235,19 +240,21 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
                     awaitingSecondEnter = true;
                     return InteractionAction{
                         .consumed = true,
-                        .textToInsert = interactionConfig.staticTestText,
+                        .commitBufferedAudio = true,
+                        .appendTrailingSpace = false,
                         .followUpKey = FollowUpKey::none,
                         .nextStage = Stage::listening,
                         .hasSpeechAfter = false,
                         .hudVisible = true,
-                        .statusMessage = "Inserted (press Enter again to send)",
+                        .statusMessage = "Processing speech (press Enter again to send)...",
                     };
                 }
                 speechPending = false;
                 awaitingSecondEnter = false;
                 return InteractionAction{
                     .consumed = true,
-                    .textToInsert = {},
+                    .commitBufferedAudio = false,
+                    .sendFollowUpImmediately = true,
                     .followUpKey = FollowUpKey::enter,
                     .nextStage = Stage::listening,
                     .hasSpeechAfter = false,
@@ -260,12 +267,13 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
             awaitingSecondEnter = false;
             return InteractionAction{
                 .consumed = true,
-                .textToInsert = interactionConfig.staticTestText,
+                .commitBufferedAudio = true,
+                .appendTrailingSpace = false,
                 .followUpKey = FollowUpKey::enter,
                 .nextStage = Stage::listening,
                 .hasSpeechAfter = false,
                 .hudVisible = true,
-                .statusMessage = "Inserted + Enter (free typing active)",
+                .statusMessage = "Processing speech (+ Enter)...",
             };
         }
         case ControlKey::shiftEnter: {
@@ -273,12 +281,13 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
             awaitingSecondEnter = false;
             return InteractionAction{
                 .consumed = true,
-                .textToInsert = interactionConfig.staticTestText,
+                .commitBufferedAudio = true,
+                .appendTrailingSpace = false,
                 .followUpKey = FollowUpKey::shiftEnter,
                 .nextStage = Stage::listening,
                 .hasSpeechAfter = false,
                 .hudVisible = true,
-                .statusMessage = "Inserted + Shift+Enter (free typing active)",
+                .statusMessage = "Processing speech (+ Shift+Enter)...",
             };
         }
         case ControlKey::tab: {
@@ -286,12 +295,13 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
             awaitingSecondEnter = false;
             return InteractionAction{
                 .consumed = true,
-                .textToInsert = interactionConfig.staticTestText,
+                .commitBufferedAudio = true,
+                .appendTrailingSpace = false,
                 .followUpKey = FollowUpKey::tab,
                 .nextStage = Stage::listening,
                 .hasSpeechAfter = false,
                 .hudVisible = true,
-                .statusMessage = "Inserted + Tab (free typing active)",
+                .statusMessage = "Processing speech (+ Tab)...",
             };
         }
         case ControlKey::backspace: {
@@ -299,6 +309,7 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
             awaitingSecondEnter = false;
             return InteractionAction{
                 .consumed = true,
+                .discardBufferedAudio = true,
                 .nextStage = Stage::listening,
                 .hasSpeechAfter = false,
                 .hudVisible = true,
@@ -325,13 +336,14 @@ InteractionAction InteractionController::handleControlKey(ControlKey key) {
             }
             return InteractionAction{
                 .consumed = true,
-                .textToInsert = interactionConfig.staticTestText,
+                .commitBufferedAudio = true,
+                .appendTrailingSpace = false,
                 .followUpKey = arrowFollowUp,
                 .nextStage = Stage::listening,
                 .hasSpeechAfter = false,
                 .hudVisible = true,
-                .statusMessage = std::string{"Inserted + Arrow "} + std::string{arrowName} +
-                                 " (free typing active)",
+                .statusMessage = std::string{"Processing speech (+ Arrow "} +
+                                 std::string{arrowName} + ")...",
             };
         }
         case ControlKey::escape:
@@ -364,16 +376,18 @@ InteractionAction InteractionController::handleSameWindowClick(bool pipelineBusy
         };
     }
 
+    const bool hadSpeech = speechPending;
     speechPending = false;
     awaitingSecondEnter = false;
     return InteractionAction{
         .consumed = true,
-        .textToCopyToClipboard = interactionConfig.staticTestText,
+        .commitBufferedAudio = hadSpeech,
+        .rescuePendingToClipboard = true,
         .cancelPendingPipeline = pipelineBusy,
         .nextStage = Stage::listening,
         .hasSpeechAfter = false,
         .hudVisible = true,
-        .statusMessage = "Click with pending speech - text copied to clipboard",
+        .statusMessage = "Click with pending speech - rescuing result to clipboard",
     };
 }
 
@@ -388,7 +402,8 @@ InteractionAction InteractionController::handleWindowSwitch(bool pipelineBusy) {
         };
     }
 
-    const bool hasPendingOutput = speechPending || pipelineBusy;
+    const bool hadSpeech = speechPending;
+    const bool hasPendingOutput = hadSpeech || pipelineBusy;
     stage = Stage::idle;
     speechPending = false;
     awaitingSecondEnter = false;
@@ -396,13 +411,14 @@ InteractionAction InteractionController::handleWindowSwitch(bool pipelineBusy) {
     if (hasPendingOutput) {
         return InteractionAction{
             .consumed = true,
-            .textToCopyToClipboard = interactionConfig.staticTestText,
+            .commitBufferedAudio = hadSpeech,
+            .rescuePendingToClipboard = true,
             .cancelPendingPipeline = pipelineBusy,
             .nextStage = Stage::idle,
             .hasSpeechAfter = false,
             .hudVisible = true,
             .hudTemporaryAlert = true,
-            .statusMessage = "Focus changed - text copied to clipboard",
+            .statusMessage = "Focus changed - rescuing result to clipboard",
         };
     }
 

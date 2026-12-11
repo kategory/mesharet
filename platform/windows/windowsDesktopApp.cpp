@@ -1,5 +1,7 @@
 #include "platform/windows/windowsDesktopApp.hpp"
 
+#include "core/wavEncoder.hpp"
+#include "platform/httpClientFactory.hpp"
 #include "platform/windows/resource.hpp"
 
 #ifndef NOMINMAX
@@ -37,9 +39,10 @@ constexpr UINT wmTrayCallback = WM_APP + 1;
 constexpr UINT wmControlKeyAction = WM_APP + 2;
 constexpr UINT wmHudCycleMode = WM_APP + 3;
 constexpr UINT wmHudStopListening = WM_APP + 4;
-constexpr UINT wmSimulateSpeech = WM_APP + 5;
+constexpr UINT wmSpeechDetected = WM_APP + 5;
 constexpr UINT wmSameWindowClick = WM_APP + 6;
 constexpr UINT wmWindowSwitchDetected = WM_APP + 7;
+constexpr UINT wmPipelineResult = WM_APP + 8;
 
 constexpr UINT_PTR timerPasteRemainderId = 1;
 constexpr UINT_PTR timerFollowUpId = 2;
@@ -55,49 +58,13 @@ constexpr UINT hideAlertHudDelayMs = 2500;
 constexpr std::uint64_t trayDebounceAfterAutoExitMs = 350;
 
 constexpr UINT menuToggleListeningId = 1001;
-constexpr UINT menuSimulateSpeechId = 1002;
-constexpr UINT menuModeRawId = 1003;
+constexpr UINT menuModeRawId = 1002;
+constexpr UINT menuModeProofreadId = 1003;
 constexpr UINT menuModeCommandLineId = 1004;
 constexpr UINT menuExitId = 1005;
 
 [[nodiscard]] bool isKeyDown(int virtualKey) {
     return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
-}
-
-void suppressAltMenuActivationIfNeeded() {
-    if (!isKeyDown(VK_LMENU)) {
-        return;
-    }
-
-    // Standard unassigned VK mask (0xE8) so releasing Left Alt after Left Alt+S does not activate
-    // the foreground window's menu bar (SC_KEYMENU).
-    constexpr WORD unassignedMaskVk = 0xE8;
-    INPUT inputs[2]{};
-    inputs[0].type = INPUT_KEYBOARD;
-    inputs[0].ki.wVk = unassignedMaskVk;
-    inputs[0].ki.dwExtraInfo = static_cast<ULONG_PTR>(mesharetInjectedExtraInfo);
-
-    inputs[1] = inputs[0];
-    inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(2, inputs, static_cast<int>(sizeof(INPUT)));
-}
-
-[[nodiscard]] bool isSimulateSpeechHotkey(DWORD virtualKey) {
-    const bool ctrlDown = isKeyDown(VK_CONTROL);
-    const bool winDown = isKeyDown(VK_LWIN) || isKeyDown(VK_RWIN);
-    const bool leftAltDown = isKeyDown(VK_LMENU);
-    const bool rightAltDown = isKeyDown(VK_RMENU);
-    const bool shiftDown = isKeyDown(VK_SHIFT);
-
-    if (ctrlDown || winDown || rightAltDown || shiftDown) {
-        return false;
-    }
-
-    // Prototype speech trigger: Left Alt + S (strictly Left Alt to avoid AltGr collisions) or F9.
-    if (virtualKey == 'S' && leftAltDown) {
-        return true;
-    }
-    return virtualKey == VK_F9 && !leftAltDown;
 }
 
 [[nodiscard]] std::optional<core::ControlKey> mapToControlKey(DWORD virtualKey) {
@@ -142,6 +109,25 @@ void suppressAltMenuActivationIfNeeded() {
     }
 }
 
+[[nodiscard]] bool isModifierVirtualKey(DWORD virtualKey) {
+    switch (virtualKey) {
+        case VK_SHIFT:
+        case VK_LSHIFT:
+        case VK_RSHIFT:
+        case VK_CONTROL:
+        case VK_LCONTROL:
+        case VK_RCONTROL:
+        case VK_MENU:
+        case VK_LMENU:
+        case VK_RMENU:
+        case VK_LWIN:
+        case VK_RWIN:
+            return true;
+        default:
+            return false;
+    }
+}
+
 [[nodiscard]] HWND rootWindowOf(HWND hwnd) {
     if (hwnd == nullptr) {
         return nullptr;
@@ -150,8 +136,24 @@ void suppressAltMenuActivationIfNeeded() {
     return (root != nullptr) ? root : hwnd;
 }
 
-[[nodiscard]] HudVisualState visualStateForController(const core::InteractionController& ctrl) {
-    return ctrl.hasSpeech() ? HudVisualState::speechReady : HudVisualState::listeningFree;
+[[nodiscard]] std::wstring utf8ToWide(std::string_view input) {
+    if (input.empty()) {
+        return {};
+    }
+
+    const int requiredSize =
+        MultiByteToWideChar(CP_UTF8, 0, input.data(), static_cast<int>(input.size()), nullptr, 0);
+    if (requiredSize <= 0) {
+        return {};
+    }
+
+    std::wstring output(static_cast<std::size_t>(requiredSize), L'\0');
+    const int written = MultiByteToWideChar(
+        CP_UTF8, 0, input.data(), static_cast<int>(input.size()), output.data(), requiredSize);
+    if (written <= 0) {
+        return {};
+    }
+    return output;
 }
 
 void copyWideStringTruncated(wchar_t* destination, std::size_t destinationCapacity,
@@ -168,12 +170,22 @@ void copyWideStringTruncated(wchar_t* destination, std::size_t destinationCapaci
     destination[index] = L'\0';
 }
 
+[[nodiscard]] std::string formatTimingSummary(const core::DictationResult& result) {
+    if (result.usedRevisionLlm) {
+        return "Inserted (STT " + std::to_string(result.transcriptionMs) + " ms, LLM " +
+               std::to_string(result.revisionMs) + " ms)";
+    }
+    return "Inserted (STT " + std::to_string(result.transcriptionMs) + " ms)";
+}
+
 } // namespace
 
 WindowsDesktopApp* WindowsDesktopApp::activeInstance = nullptr;
 
 WindowsDesktopApp::WindowsDesktopApp(core::InteractionConfig config)
-    : controller(std::move(config)) {}
+    : controller(std::move(config)),
+      audioCapture(createAudioCapture(core::defaultAudioSampleRateHz, core::defaultAudioChannels)),
+      httpClient(createHttpClient()) {}
 
 WindowsDesktopApp::~WindowsDesktopApp() {
     cleanup();
@@ -227,11 +239,6 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
     const auto hudResult = miniHud.create(
         [this]() {
             if (messageWindow != nullptr) {
-                PostMessageW(messageWindow, wmSimulateSpeech, 0, 0);
-            }
-        },
-        [this]() {
-            if (messageWindow != nullptr) {
                 PostMessageW(messageWindow, wmHudCycleMode, 0, 0);
             }
         },
@@ -257,6 +264,7 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
             "Failed to register global hotkey Ctrl+Shift+H (already in use by another app)."});
     }
 
+    startPipelineWorker();
     activeInstance = this;
 
     MSG message{};
@@ -271,6 +279,9 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
 
 void WindowsDesktopApp::cleanup() {
     uninstallStage1Hooks();
+    stopLiveAudioCapture();
+    stopPipelineWorker();
+
     if (activeInstance == this) {
         activeInstance = nullptr;
     }
@@ -326,7 +337,8 @@ bool WindowsDesktopApp::addTrayIcon(bool showStartupBalloon) {
                                 sizeof(iconData.szInfoTitle) / sizeof(wchar_t), L"mesharet ready");
         copyWideStringTruncated(
             iconData.szInfo, sizeof(iconData.szInfo) / sizeof(wchar_t),
-            L"Press Ctrl+Shift+H to listen. Use Left Alt+S, F9, or [+ Speech] to simulate speech.");
+            L"Press Ctrl+Shift+H to start listening. Speak, then press Space, Enter, Tab, or "
+            L"Arrows.");
     }
 
     trayIconAdded = (Shell_NotifyIconW(NIM_ADD, &iconData) != FALSE);
@@ -346,9 +358,13 @@ void WindowsDesktopApp::updateTrayTooltip() {
 
     const wchar_t* tooltip = L"mesharet - Idle (Ctrl+Shift+H to listen)";
     if (controller.currentStage() == core::Stage::listening) {
-        tooltip = controller.hasSpeech()
-                      ? L"mesharet - Speech Ready (Space/Enter/Tab/Arrows or Esc)"
-                      : L"mesharet - Listening (free typing; Alt+S or F9 to simulate speech)";
+        if (controller.hasSpeech()) {
+            tooltip = L"mesharet - Speech buffered (Space/Enter/Tab/Arrows or Esc)";
+        } else if (inFlightPipelineJobs.load(std::memory_order_acquire) > 0) {
+            tooltip = L"mesharet - Processing speech via Mistral...";
+        } else {
+            tooltip = L"mesharet - Listening (speak or type freely)";
+        }
     }
     copyWideStringTruncated(iconData.szTip, sizeof(iconData.szTip) / sizeof(wchar_t), tooltip);
 
@@ -392,15 +408,15 @@ void WindowsDesktopApp::showTrayContextMenu() {
     AppendMenuW(menu, MF_STRING, menuToggleListeningId,
                 isListening ? L"Stop Listening (Esc / Ctrl+Shift+H)"
                             : L"Start Listening (Ctrl+Shift+H)");
-    if (isListening) {
-        AppendMenuW(menu, MF_STRING, menuSimulateSpeechId, L"Simulate Speech (Left Alt+S / F9)");
-    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
     const bool isRawMode = (controller.currentMode() == core::DictationMode::rawTranscript);
+    const bool isProofreadMode = (controller.currentMode() == core::DictationMode::proofread);
     const bool isCliMode = (controller.currentMode() == core::DictationMode::commandLine);
     AppendMenuW(menu, MF_STRING | (isRawMode ? MF_CHECKED : MF_UNCHECKED), menuModeRawId,
-                L"Mode: Raw Transcript (Enter passes through)");
+                L"Mode: Raw Transcript (Voxtral STT only)");
+    AppendMenuW(menu, MF_STRING | (isProofreadMode ? MF_CHECKED : MF_UNCHECKED),
+                menuModeProofreadId, L"Mode: Proofread (Voxtral + Mistral Small 4)");
     AppendMenuW(menu, MF_STRING | (isCliMode ? MF_CHECKED : MF_UNCHECKED), menuModeCommandLineId,
                 L"Mode: Command Line (Enter inserts only)");
 
@@ -417,6 +433,219 @@ void WindowsDesktopApp::showTrayContextMenu() {
 
     if (controller.currentStage() == core::Stage::listening && keyboardHook == nullptr) {
         (void)installStage1Hooks();
+    }
+}
+
+bool WindowsDesktopApp::ensureMistralClientReady(std::string& errorMessage) {
+    if (mistralClient != nullptr) {
+        return true;
+    }
+
+    const auto apiKey = core::resolveMistralApiKey();
+    if (!apiKey) {
+        errorMessage = apiKey.error();
+        return false;
+    }
+
+    mistralClient = std::make_unique<core::MistralClient>(*httpClient, *apiKey, pipelineConfig);
+    return true;
+}
+
+bool WindowsDesktopApp::startLiveAudioCapture(std::string& errorMessage) {
+    if (audioCapture == nullptr) {
+        errorMessage = "Audio capture backend is unavailable.";
+        return false;
+    }
+    if (audioCapture->isCapturing()) {
+        return true;
+    }
+
+    vadBuffer.reset();
+    const auto startResult =
+        audioCapture->start([this](std::span<const std::int16_t> samples) {
+            const bool becameActive = vadBuffer.pushSamples(samples, GetTickCount64());
+            if (becameActive && messageWindow != nullptr) {
+                PostMessageW(messageWindow, wmSpeechDetected, 0, 0);
+            }
+        });
+    if (!startResult) {
+        errorMessage = startResult.error();
+        return false;
+    }
+    return true;
+}
+
+void WindowsDesktopApp::stopLiveAudioCapture() {
+    if (audioCapture != nullptr && audioCapture->isCapturing()) {
+        audioCapture->stop();
+    }
+    vadBuffer.reset();
+}
+
+void WindowsDesktopApp::startPipelineWorker() {
+    {
+        std::scoped_lock lock(pipelineMutex);
+        pipelineStopping = false;
+    }
+    pipelineThread = std::thread(&WindowsDesktopApp::pipelineWorkerLoop, this);
+}
+
+void WindowsDesktopApp::stopPipelineWorker() {
+    {
+        std::scoped_lock lock(pipelineMutex);
+        pipelineStopping = true;
+        pipelineJobs.clear();
+    }
+    pipelineCv.notify_all();
+    if (pipelineThread.joinable()) {
+        pipelineThread.join();
+    }
+    inFlightPipelineJobs.store(0, std::memory_order_release);
+}
+
+void WindowsDesktopApp::pipelineWorkerLoop() {
+    for (;;) {
+        PipelineJob job;
+        {
+            std::unique_lock lock(pipelineMutex);
+            pipelineCv.wait(lock, [this]() { return pipelineStopping || !pipelineJobs.empty(); });
+            if (pipelineStopping && pipelineJobs.empty()) {
+                return;
+            }
+            job = std::move(pipelineJobs.front());
+            pipelineJobs.pop_front();
+        }
+
+        std::expected<core::DictationResult, std::string> processingResult;
+        if (mistralClient == nullptr) {
+            processingResult =
+                std::unexpected(std::string{"Mistral API client is not initialized."});
+        } else {
+            processingResult = mistralClient->processUtterance(job.wavBytes, job.mode);
+        }
+
+        {
+            std::scoped_lock lock(pipelineMutex);
+            if (!pipelineStopping) {
+                completedResults.push_back(PipelineCompletedResult{
+                    .generation = job.generation,
+                    .targetWindowRoot = job.targetWindowRoot,
+                    .appendTrailingSpace = job.appendTrailingSpace,
+                    .followUpKey = job.followUpKey,
+                    .forceClipboardOnly = job.forceClipboardOnly,
+                    .result = std::move(processingResult),
+                });
+            }
+        }
+
+        if (messageWindow != nullptr) {
+            PostMessageW(messageWindow, wmPipelineResult, 0, 0);
+        }
+    }
+}
+
+void WindowsDesktopApp::enqueueAudioPipelineJob(bool appendTrailingSpace,
+                                                core::FollowUpKey followUpKey,
+                                                bool forceClipboardOnly) {
+    const std::vector<std::int16_t> samples = vadBuffer.takeUtterance();
+    if (samples.empty()) {
+        return;
+    }
+
+    std::vector<std::byte> wavBytes = core::encodePcm16ToWav(samples, core::defaultAudioSampleRateHz,
+                                                             core::defaultAudioChannels);
+    PipelineJob job{
+        .generation = activeTargetGeneration,
+        .targetWindowRoot = targetWindowRoot,
+        .mode = controller.currentMode(),
+        .wavBytes = std::move(wavBytes),
+        .appendTrailingSpace = appendTrailingSpace,
+        .followUpKey = followUpKey,
+        .forceClipboardOnly = forceClipboardOnly,
+    };
+
+    {
+        std::scoped_lock lock(pipelineMutex);
+        pipelineJobs.push_back(std::move(job));
+    }
+    inFlightPipelineJobs.fetch_add(1, std::memory_order_acq_rel);
+    pipelineCv.notify_one();
+}
+
+void WindowsDesktopApp::handlePipelineResults() {
+    std::deque<PipelineCompletedResult> ready;
+    {
+        std::scoped_lock lock(pipelineMutex);
+        ready.swap(completedResults);
+    }
+
+    const std::string_view modeShort = core::dictationModeShortLabel(controller.currentMode());
+
+    for (auto& item : ready) {
+        const std::size_t previousCount =
+            inFlightPipelineJobs.fetch_sub(1, std::memory_order_acq_rel);
+        if (previousCount == 0) {
+            inFlightPipelineJobs.store(0, std::memory_order_release);
+        }
+
+        if (!item.result) {
+            const std::string errorStatus = "AI error: " + item.result.error();
+            if (controller.currentStage() == core::Stage::listening) {
+                miniHud.update(currentHudVisualState(), modeShort, errorStatus);
+            } else {
+                miniHud.show(HudVisualState::clipboardAlert, modeShort, errorStatus);
+                if (messageWindow != nullptr) {
+                    SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
+                }
+            }
+            updateTrayTooltip();
+            continue;
+        }
+
+        std::string finalText = item.result->finalText;
+        if (finalText.empty()) {
+            if (controller.currentStage() == core::Stage::listening) {
+                miniHud.update(currentHudVisualState(), modeShort,
+                               "No speech recognized (listening)");
+            }
+            updateTrayTooltip();
+            continue;
+        }
+
+        const HWND currentForegroundRoot = rootWindowOf(GetForegroundWindow());
+        const bool routeToClipboard = item.forceClipboardOnly ||
+                                      (item.generation < activeTargetGeneration) ||
+                                      (controller.currentStage() != core::Stage::listening) ||
+                                      (currentForegroundRoot != item.targetWindowRoot);
+
+        if (routeToClipboard) {
+            if (messageWindow != nullptr) {
+                KillTimer(messageWindow, timerRestoreClipboardId);
+            }
+            const auto copyResult =
+                textInjector.copyTextToClipboardPermanently(messageWindow, finalText);
+            const std::string status =
+                copyResult ? ("Copied to clipboard (STT " +
+                              std::to_string(item.result->transcriptionMs) + " ms)")
+                           : copyResult.error();
+            if (controller.currentStage() == core::Stage::listening) {
+                miniHud.update(currentHudVisualState(), modeShort, status);
+            } else {
+                miniHud.show(HudVisualState::clipboardAlert, modeShort, status);
+                if (messageWindow != nullptr) {
+                    SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
+                }
+            }
+            updateTrayTooltip();
+            continue;
+        }
+
+        if (item.appendTrailingSpace) {
+            finalText.push_back(' ');
+        }
+        enqueueInjection(std::move(finalText), item.followUpKey);
+        miniHud.update(currentHudVisualState(), modeShort, formatTimingSummary(*item.result));
+        updateTrayTooltip();
     }
 }
 
@@ -465,7 +694,34 @@ void WindowsDesktopApp::uninstallStage1Hooks() {
 }
 
 bool WindowsDesktopApp::isPipelineBusy() const noexcept {
-    return injectionInFlight || !injectionQueue.empty();
+    return injectionInFlight || !injectionQueue.empty() ||
+           inFlightPipelineJobs.load(std::memory_order_acquire) > 0;
+}
+
+HudVisualState WindowsDesktopApp::currentHudVisualState() const noexcept {
+    if (controller.hasSpeech()) {
+        return HudVisualState::speechReady;
+    }
+    if (inFlightPipelineJobs.load(std::memory_order_acquire) > 0) {
+        return HudVisualState::processing;
+    }
+    return HudVisualState::listeningFree;
+}
+
+void WindowsDesktopApp::rescueQueuedInjectionsToClipboard() {
+    std::string combined;
+    for (const auto& pending : injectionQueue) {
+        const std::string& fragment =
+            pending.remainingText.empty() ? pending.fullText : pending.remainingText;
+        if (!fragment.empty()) {
+            combined.append(fragment);
+        }
+    }
+    cancelPendingInjections();
+    if (!combined.empty() && messageWindow != nullptr) {
+        KillTimer(messageWindow, timerRestoreClipboardId);
+        (void)textInjector.copyTextToClipboardPermanently(messageWindow, combined);
+    }
 }
 
 void WindowsDesktopApp::cancelPendingInjections() {
@@ -483,50 +739,74 @@ void WindowsDesktopApp::applyAction(const core::InteractionAction& action) {
         KillTimer(messageWindow, timerHideAlertHudId);
     }
 
-    if (action.cancelPendingPipeline) {
-        cancelPendingInjections();
+    if (action.rescuePendingToClipboard || action.cancelPendingPipeline) {
+        ++activeTargetGeneration;
+        rescueQueuedInjectionsToClipboard();
     }
 
-    std::string statusToDisplay = action.statusMessage;
-
-    if (!action.textToCopyToClipboard.empty()) {
-        if (messageWindow != nullptr) {
-            KillTimer(messageWindow, timerRestoreClipboardId);
-        }
-        const auto copyResult = textInjector.copyTextToClipboardPermanently(
-            messageWindow, action.textToCopyToClipboard);
-        if (!copyResult) {
-            statusToDisplay = copyResult.error();
-        }
+    if (action.commitBufferedAudio) {
+        enqueueAudioPipelineJob(action.appendTrailingSpace, action.followUpKey,
+                                action.rescuePendingToClipboard);
+    } else if (action.discardBufferedAudio) {
+        vadBuffer.discardUtterance();
     }
 
-    if (!action.textToInsert.empty() || action.followUpKey != core::FollowUpKey::none) {
-        enqueueInjection(action.textToInsert, action.followUpKey);
+    if (action.sendFollowUpImmediately && action.followUpKey != core::FollowUpKey::none) {
+        enqueueInjection({}, action.followUpKey);
     }
 
     const std::string_view modeShort = core::dictationModeShortLabel(controller.currentMode());
     if (action.nextStage == core::Stage::listening) {
         if (keyboardHook == nullptr) {
+            std::string initError;
+            if (!ensureMistralClientReady(initError)) {
+                (void)controller.exitListening();
+                uninstallStage1Hooks();
+                stopLiveAudioCapture();
+                miniHud.hide();
+                updateTrayTooltip();
+                const std::wstring wideError = utf8ToWide(initError);
+                MessageBoxW(nullptr, wideError.c_str(), L"mesharet - Configuration Error",
+                            MB_OK | MB_ICONERROR);
+                return;
+            }
+
+            if (!startLiveAudioCapture(initError)) {
+                (void)controller.exitListening();
+                uninstallStage1Hooks();
+                stopLiveAudioCapture();
+                miniHud.hide();
+                updateTrayTooltip();
+                const std::wstring wideError = utf8ToWide(initError);
+                MessageBoxW(nullptr, wideError.c_str(), L"mesharet - Microphone Error",
+                            MB_OK | MB_ICONERROR);
+                return;
+            }
+
             targetWindowRoot = rootWindowOf(GetForegroundWindow());
+            ++activeTargetGeneration;
         }
+
         if (!installStage1Hooks()) {
-            const auto fallbackAction = controller.exitListening();
+            (void)controller.exitListening();
             uninstallStage1Hooks();
+            stopLiveAudioCapture();
             miniHud.hide();
             updateTrayTooltip();
             MessageBoxW(nullptr, L"Failed to install Windows keyboard hook (WH_KEYBOARD_LL).",
                         L"mesharet", MB_OK | MB_ICONERROR);
-            (void)fallbackAction;
             return;
         }
+
         if (action.hudVisible) {
-            miniHud.show(visualStateForController(controller), modeShort, statusToDisplay);
+            miniHud.show(currentHudVisualState(), modeShort, action.statusMessage);
         }
     } else {
         uninstallStage1Hooks();
+        stopLiveAudioCapture();
         targetWindowRoot = nullptr;
         if (action.hudVisible && action.hudTemporaryAlert) {
-            miniHud.show(HudVisualState::clipboardAlert, modeShort, statusToDisplay);
+            miniHud.show(HudVisualState::clipboardAlert, modeShort, action.statusMessage);
             if (messageWindow != nullptr) {
                 SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
             }
@@ -562,7 +842,7 @@ void WindowsDesktopApp::startNextInjection() {
         KillTimer(messageWindow, timerRestoreClipboardId);
         const auto firstCharResult = textInjector.sendFirstCharacter(current.fullText);
         if (!firstCharResult) {
-            miniHud.update(visualStateForController(controller),
+            miniHud.update(currentHudVisualState(),
                            core::dictationModeShortLabel(controller.currentMode()),
                            firstCharResult.error());
             injectionQueue.pop_front();
@@ -591,7 +871,7 @@ void WindowsDesktopApp::startNextInjection() {
     if (followUpKey != core::FollowUpKey::none) {
         const auto keyResult = textInjector.sendFollowUpKey(followUpKey);
         if (!keyResult) {
-            miniHud.update(visualStateForController(controller),
+            miniHud.update(currentHudVisualState(),
                            core::dictationModeShortLabel(controller.currentMode()),
                            keyResult.error());
         }
@@ -621,7 +901,7 @@ void WindowsDesktopApp::handlePasteRemainderTimer() {
         const auto pasteResult = textInjector.beginPasteText(messageWindow, current.remainingText);
         current.remainingText.clear();
         if (!pasteResult) {
-            miniHud.update(visualStateForController(controller),
+            miniHud.update(currentHudVisualState(),
                            core::dictationModeShortLabel(controller.currentMode()),
                            pasteResult.error());
             injectionQueue.pop_front();
@@ -651,7 +931,7 @@ void WindowsDesktopApp::handleFollowUpTimer() {
         if (followUpKey != core::FollowUpKey::none) {
             const auto keyResult = textInjector.sendFollowUpKey(followUpKey);
             if (!keyResult) {
-                miniHud.update(visualStateForController(controller),
+                miniHud.update(currentHudVisualState(),
                                core::dictationModeShortLabel(controller.currentMode()),
                                keyResult.error());
             }
@@ -762,9 +1042,14 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
             self->applyAction(self->controller.handleControlKey(controlKey));
             return 0;
         }
-        case wmSimulateSpeech:
-            suppressAltMenuActivationIfNeeded();
-            self->applyAction(self->controller.simulateSpeech());
+        case wmSpeechDetected:
+            if (self->controller.currentStage() == core::Stage::listening &&
+                self->vadBuffer.hasSpeech() && !self->controller.hasSpeech()) {
+                self->applyAction(self->controller.setHasSpeech(true));
+            }
+            return 0;
+        case wmPipelineResult:
+            self->handlePipelineResults();
             return 0;
         case wmSameWindowClick: {
             const auto action = self->controller.handleSameWindowClick(self->isPipelineBusy());
@@ -790,11 +1075,11 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                 case menuToggleListeningId:
                     self->applyAction(self->controller.toggleListening());
                     return 0;
-                case menuSimulateSpeechId:
-                    self->applyAction(self->controller.simulateSpeech());
-                    return 0;
                 case menuModeRawId:
                     self->applyAction(self->controller.setMode(core::DictationMode::rawTranscript));
+                    return 0;
+                case menuModeProofreadId:
+                    self->applyAction(self->controller.setMode(core::DictationMode::proofread));
                     return 0;
                 case menuModeCommandLineId:
                     self->applyAction(self->controller.setMode(core::DictationMode::commandLine));
@@ -849,18 +1134,18 @@ LRESULT CALLBACK WindowsDesktopApp::lowLevelKeyboardProc(int code, WPARAM wParam
             return 1;
         }
 
-        if (isSimulateSpeechHotkey(vk)) {
-            self->swallowedVirtualKeys[vk] = true;
-            PostMessageW(self->messageWindow, wmSimulateSpeech, 0, 0);
-            return 1;
-        }
-
         const auto controlKey = mapToControlKey(vk);
         if (controlKey.has_value() && self->controller.shouldSwallowControlKey(*controlKey)) {
             self->swallowedVirtualKeys[vk] = true;
             PostMessageW(self->messageWindow, wmControlKeyAction, static_cast<WPARAM>(*controlKey),
                          0);
             return 1;
+        }
+
+        // Briefly gate VAD while the user is actively typing so keyboard clicks do not trigger
+        // hasSpeech == true during free typing/navigation.
+        if (!isModifierVirtualKey(vk) && !self->controller.hasSpeech()) {
+            self->vadBuffer.notifyTypingActivity(GetTickCount64());
         }
     }
 

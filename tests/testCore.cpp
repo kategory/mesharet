@@ -1,12 +1,22 @@
+#include "core/aiConfig.hpp"
 #include "core/greeting.hpp"
+#include "core/httpClient.hpp"
 #include "core/interactionModel.hpp"
+#include "core/mistralClient.hpp"
+#include "core/vadAudioBuffer.hpp"
 #include "core/versionInfo.hpp"
+#include "core/wavEncoder.hpp"
 
+#include <array>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <print>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -17,6 +27,38 @@ namespace {
     }
     return true;
 }
+
+class MockHttpClient final : public mesharet::core::IHttpClient {
+public:
+    int multipartCalls{0};
+    int jsonCalls{0};
+    std::string lastMultipartUrl;
+    std::string lastJsonUrl;
+    std::string lastJsonBody;
+    mesharet::core::HttpResponse nextMultipartResponse{200, R"({"text":"hallo welt"})"};
+    mesharet::core::HttpResponse nextJsonResponse{
+        200, R"({"choices":[{"message":{"content":"Hallo Welt!"}}]})"};
+
+    [[nodiscard]] std::expected<mesharet::core::HttpResponse, std::string>
+    postJson(std::string_view url, std::string_view /*bearerToken*/, std::string_view jsonBody,
+             int /*timeoutMs*/) override {
+        ++jsonCalls;
+        lastJsonUrl = std::string{url};
+        lastJsonBody = std::string{jsonBody};
+        return nextJsonResponse;
+    }
+
+    [[nodiscard]] std::expected<mesharet::core::HttpResponse, std::string>
+    postMultipart(std::string_view url, std::string_view /*bearerToken*/,
+                  std::span<const mesharet::core::MultipartField> /*textFields*/,
+                  std::string_view /*fileFieldName*/, std::string_view /*fileName*/,
+                  std::string_view /*fileMimeType*/, std::span<const std::byte> /*fileBytes*/,
+                  int /*timeoutMs*/) override {
+        ++multipartCalls;
+        lastMultipartUrl = std::string{url};
+        return nextMultipartResponse;
+    }
+};
 
 [[nodiscard]] bool testGreetingAndVersion() {
     const auto greeting = mesharet::core::getGreeting();
@@ -33,6 +75,150 @@ namespace {
                   "versionInfo::version must not be empty");
 }
 
+[[nodiscard]] bool testAiConfigAndPrompts() {
+    using mesharet::core::DictationMode;
+    using mesharet::core::PipelineConfig;
+
+    const PipelineConfig config;
+    if (!expect(config.models.transcriptionModel == "voxtral-mini-transcribe-3-0",
+                "default transcription model must be voxtral-mini-transcribe-3-0")) {
+        return false;
+    }
+    if (!expect(config.models.revisionModel == "mistral-small-2603",
+                "default revision model must be mistral-small-2603")) {
+        return false;
+    }
+    if (!expect(config.models.revisionReasoningEffort == "none",
+                "default reasoning_effort must be none for low-latency dictation")) {
+        return false;
+    }
+
+    const auto rawProfile = config.profileFor(DictationMode::rawTranscript);
+    const auto proofreadProfile = config.profileFor(DictationMode::proofread);
+    if (!expect(!rawProfile.useRevisionLlm && proofreadProfile.useRevisionLlm,
+                "Raw must skip revision LLM while Proofread must enable it")) {
+        return false;
+    }
+    if (!expect(proofreadProfile.systemPrompt.find("Do NOT place a trailing period") !=
+                    std::string::npos,
+                "Proofread prompt must omit trailing period for non-sentence fragments")) {
+        return false;
+    }
+
+    const std::string withContext =
+        mesharet::core::buildRevisionSystemPrompt(proofreadProfile, "Topic: GDPR and AI Act");
+    if (!expect(withContext.find("GDPR and AI Act") != std::string::npos,
+                "ad-hoc context prompt must be appended to system prompt")) {
+        return false;
+    }
+
+    const std::string userMsg = mesharet::core::buildRevisionUserMessage("test text");
+    return expect(userMsg.find("<transcript>") != std::string::npos &&
+                      userMsg.find("test text") != std::string::npos &&
+                      userMsg.find("</transcript>") != std::string::npos,
+                  "user message must delimit raw transcript safely");
+}
+
+[[nodiscard]] bool testWavEncoder() {
+    const std::array<std::int16_t, 4> pcm{0, 1000, -1000, 32767};
+    const auto wav = mesharet::core::encodePcm16ToWav(pcm, 16000, 1);
+
+    if (!expect(wav.size() == 44U + (pcm.size() * sizeof(std::int16_t)),
+                "WAV byte size must equal 44-byte header + PCM data")) {
+        return false;
+    }
+
+    const bool riffOk = wav[0] == std::byte{'R'} && wav[1] == std::byte{'I'} &&
+                        wav[2] == std::byte{'F'} && wav[3] == std::byte{'F'};
+    const bool waveOk = wav[8] == std::byte{'W'} && wav[9] == std::byte{'A'} &&
+                        wav[10] == std::byte{'V'} && wav[11] == std::byte{'E'};
+    return expect(riffOk && waveOk, "WAV header must contain valid RIFF/WAVE signatures");
+}
+
+[[nodiscard]] bool testVadAudioBuffer() {
+    mesharet::core::VadConfig config{
+        .sampleRateHz = 16000,
+        .preRollMs = 100,
+        .speechStartRmsThreshold = 0.02f,
+        .minSpeechDurationMs = 20,
+        .typingGateMs = 300,
+        .maxUtteranceSeconds = 10,
+    };
+    mesharet::core::VadAudioBuffer vad(config);
+
+    // 20 ms silence chunk (320 samples @ 16 kHz)
+    std::vector<std::int16_t> quietChunk(320, 20);
+    if (!expect(!vad.pushSamples(quietChunk, 1000) && !vad.hasSpeech(),
+                "quiet audio must not trigger hasSpeech")) {
+        return false;
+    }
+
+    // Loud chunk during typing gate must be ignored.
+    vad.notifyTypingActivity(1010);
+    std::vector<std::int16_t> loudChunk(320, 4000);
+    if (!expect(!vad.pushSamples(loudChunk, 1100) && !vad.hasSpeech(),
+                "loud audio inside typing gate must not trigger hasSpeech")) {
+        return false;
+    }
+
+    // Loud chunk after typing gate expires triggers hasSpeech and keeps pre-roll samples.
+    if (!expect(vad.pushSamples(loudChunk, 1400) && vad.hasSpeech(),
+                "sustained speech after typing gate must trigger hasSpeech")) {
+        return false;
+    }
+
+    const auto captured = vad.takeUtterance();
+    if (!expect(!captured.empty() && !vad.hasSpeech(),
+                "takeUtterance must return buffered audio and reset hasSpeech")) {
+        return false;
+    }
+
+    // Discard path
+    if (!expect(vad.pushSamples(loudChunk, 2000) && vad.hasSpeech(),
+                "second speech burst must trigger hasSpeech")) {
+        return false;
+    }
+    vad.discardUtterance();
+    return expect(!vad.hasSpeech(), "discardUtterance must clear hasSpeech");
+}
+
+[[nodiscard]] bool testMistralClientWithMockHttp() {
+    MockHttpClient mockHttp;
+    mesharet::core::MistralClient client(mockHttp, "test-api-key");
+
+    const std::array<std::int16_t, 160> pcm{};
+    const auto wav = mesharet::core::encodePcm16ToWav(pcm);
+
+    // Raw mode: calls STT only.
+    const auto rawResult = client.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
+    if (!expect(rawResult.has_value() && !rawResult->usedRevisionLlm &&
+                    rawResult->finalText == "hallo welt" && mockHttp.multipartCalls == 1 &&
+                    mockHttp.jsonCalls == 0,
+                "Raw mode must call transcription endpoint only")) {
+        return false;
+    }
+
+    // Proofread mode: calls STT + chat completion with reasoning_effort = none.
+    const auto proofreadResult =
+        client.processUtterance(wav, mesharet::core::DictationMode::proofread);
+    if (!expect(proofreadResult.has_value() && proofreadResult->usedRevisionLlm &&
+                    proofreadResult->rawTranscript == "hallo welt" &&
+                    proofreadResult->finalText == "Hallo Welt!" && mockHttp.multipartCalls == 2 &&
+                    mockHttp.jsonCalls == 1 &&
+                    mockHttp.lastJsonBody.find(R"("reasoning_effort":"none")") != std::string::npos,
+                "Proofread mode must call STT + Mistral Small 4 with reasoning_effort=none")) {
+        return false;
+    }
+
+    // Error propagation
+    mockHttp.nextMultipartResponse = {401, R"({"message":"Unauthorized"})"};
+    const auto errResult =
+        client.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
+    return expect(!errResult.has_value() &&
+                      errResult.error().find("HTTP 401") != std::string::npos,
+                  "HTTP 4xx must return descriptive error");
+}
+
 [[nodiscard]] bool testHasSpeechAndControlKeys() {
     using mesharet::core::ControlKey;
     using mesharet::core::DictationMode;
@@ -46,25 +232,16 @@ namespace {
         return false;
     }
 
-    // Control keys in Stage 0 (idle) must never be swallowed or inject text.
     if (!expect(!controller.shouldSwallowControlKey(ControlKey::enter) &&
                     !controller.shouldSwallowControlKey(ControlKey::escape),
                 "idle stage must not swallow keys")) {
         return false;
     }
 
-    // Toggle into Stage 1 (listening). Prototype starts with simulated speech ready.
+    // Toggle into Stage 1 (listening): live mode starts cleanly with hasSpeech == false.
     const auto start = controller.toggleListening();
-    if (!expect(start.nextStage == Stage::listening && start.hudVisible && controller.hasSpeech(),
-                "toggleListening must enter listening stage with simulated speech")) {
-        return false;
-    }
-
-    // Enter with hasSpeech == true: insert text + pass Enter through, reset hasSpeech -> false.
-    const auto enterAction = controller.handleControlKey(ControlKey::enter);
-    if (!expect(enterAction.consumed && enterAction.textToInsert == "Hello from mesharet" &&
-                    enterAction.followUpKey == FollowUpKey::enter && !controller.hasSpeech(),
-                "Enter with speech must insert text + Enter and reset hasSpeech")) {
+    if (!expect(start.nextStage == Stage::listening && start.hudVisible && !controller.hasSpeech(),
+                "toggleListening must enter listening stage with hasSpeech == false")) {
         return false;
     }
 
@@ -78,9 +255,9 @@ namespace {
             return false;
         }
         const auto passthrough = controller.handleControlKey(key);
-        if (!expect(!passthrough.consumed && passthrough.textToInsert.empty() &&
+        if (!expect(!passthrough.consumed && !passthrough.commitBufferedAudio &&
                         passthrough.followUpKey == FollowUpKey::none,
-                    "passthrough action must not consume or inject")) {
+                    "passthrough action must not consume or commit")) {
             return false;
         }
     }
@@ -91,65 +268,60 @@ namespace {
         return false;
     }
 
-    // Simulate speech -> test Space (deterministic trailing space, no leading space).
-    (void)controller.simulateSpeech();
+    // Enter with hasSpeech == true: commit audio + pass Enter through, reset hasSpeech -> false.
+    (void)controller.setHasSpeech(true);
+    const auto enterAction = controller.handleControlKey(ControlKey::enter);
+    if (!expect(enterAction.consumed && enterAction.commitBufferedAudio &&
+                    !enterAction.appendTrailingSpace &&
+                    enterAction.followUpKey == FollowUpKey::enter && !controller.hasSpeech(),
+                "Enter with speech must commit audio + Enter and reset hasSpeech")) {
+        return false;
+    }
+
+    // Space: commit audio + deterministic trailing space, no follow-up key.
+    (void)controller.setHasSpeech(true);
     const auto spaceAction = controller.handleControlKey(ControlKey::space);
-    if (!expect(spaceAction.consumed && spaceAction.textToInsert == "Hello from mesharet " &&
+    if (!expect(spaceAction.consumed && spaceAction.commitBufferedAudio &&
+                    spaceAction.appendTrailingSpace &&
                     spaceAction.followUpKey == FollowUpKey::none && !controller.hasSpeech(),
-                "Space must append exactly one trailing space and reset hasSpeech")) {
+                "Space must commit audio with trailing space and reset hasSpeech")) {
         return false;
     }
 
-    // Simulate speech -> test Shift+Enter.
-    (void)controller.simulateSpeech();
-    const auto shiftEnterAction = controller.handleControlKey(ControlKey::shiftEnter);
-    if (!expect(
-            shiftEnterAction.consumed && shiftEnterAction.textToInsert == "Hello from mesharet" &&
-                shiftEnterAction.followUpKey == FollowUpKey::shiftEnter && !controller.hasSpeech(),
-            "Shift+Enter must insert text + followUp Shift+Enter")) {
-        return false;
-    }
-
-    // Simulate speech -> test Tab (no trailing space).
-    (void)controller.simulateSpeech();
-    const auto tabAction = controller.handleControlKey(ControlKey::tab);
-    if (!expect(tabAction.consumed && tabAction.textToInsert == "Hello from mesharet" &&
-                    tabAction.followUpKey == FollowUpKey::tab && !controller.hasSpeech(),
-                "Tab must insert text without trailing space + followUp Tab")) {
-        return false;
-    }
-
-    // Simulate speech -> test Arrow commit keys (Up, Down, Left, Right).
-    const std::pair<ControlKey, FollowUpKey> arrowCases[] = {
+    // Shift+Enter & Tab & Arrow keys
+    const std::pair<ControlKey, FollowUpKey> commitCases[] = {
+        {ControlKey::shiftEnter, FollowUpKey::shiftEnter},
+        {ControlKey::tab, FollowUpKey::tab},
         {ControlKey::arrowUp, FollowUpKey::arrowUp},
         {ControlKey::arrowDown, FollowUpKey::arrowDown},
         {ControlKey::arrowLeft, FollowUpKey::arrowLeft},
         {ControlKey::arrowRight, FollowUpKey::arrowRight},
     };
-    for (const auto& [arrowControl, expectedFollowUp] : arrowCases) {
-        (void)controller.simulateSpeech();
-        const auto arrowAction = controller.handleControlKey(arrowControl);
-        if (!expect(arrowAction.consumed && arrowAction.textToInsert == "Hello from mesharet" &&
-                        arrowAction.followUpKey == expectedFollowUp && !controller.hasSpeech(),
-                    "Arrow key with speech must insert text + followUp Arrow and reset")) {
+    for (const auto& [controlKey, expectedFollowUp] : commitCases) {
+        (void)controller.setHasSpeech(true);
+        const auto action = controller.handleControlKey(controlKey);
+        if (!expect(action.consumed && action.commitBufferedAudio && !action.appendTrailingSpace &&
+                        action.followUpKey == expectedFollowUp && !controller.hasSpeech(),
+                    "commit key with speech must commit audio + expected follow-up key")) {
             return false;
         }
     }
 
-    // Simulate speech -> Backspace discards utterance and resets hasSpeech.
-    (void)controller.simulateSpeech();
+    // Backspace discards buffered audio and resets hasSpeech.
+    (void)controller.setHasSpeech(true);
     const auto backspaceAction = controller.handleControlKey(ControlKey::backspace);
-    if (!expect(backspaceAction.consumed && backspaceAction.textToInsert.empty() &&
-                    !controller.hasSpeech() && controller.currentStage() == Stage::listening,
-                "Backspace with speech must discard and stay in listening")) {
+    if (!expect(backspaceAction.consumed && backspaceAction.discardBufferedAudio &&
+                    !backspaceAction.commitBufferedAudio && !controller.hasSpeech() &&
+                    controller.currentStage() == Stage::listening,
+                "Backspace with speech must discard audio and stay in listening")) {
         return false;
     }
 
-    // Command-Line mode: Enter inserts text ONLY (does not pass Enter through).
+    // Command-Line mode: Enter commits audio without passing Enter through.
     (void)controller.setMode(DictationMode::commandLine);
-    (void)controller.simulateSpeech();
+    (void)controller.setHasSpeech(true);
     const auto cliEnterAction = controller.handleControlKey(ControlKey::enter);
-    if (!expect(cliEnterAction.consumed && cliEnterAction.textToInsert == "Hello from mesharet" &&
+    if (!expect(cliEnterAction.consumed && cliEnterAction.commitBufferedAudio &&
                     cliEnterAction.followUpKey == FollowUpKey::none && !controller.hasSpeech(),
                 "Enter in Command Line mode must hold Enter back")) {
         return false;
@@ -163,60 +335,55 @@ namespace {
 }
 
 [[nodiscard]] bool testMouseAndFocusSafetyNet() {
-    using mesharet::core::InteractionConfig;
     using mesharet::core::InteractionController;
     using mesharet::core::Stage;
 
-    InteractionController controller(InteractionConfig{
-        .staticTestText = "Hello from mesharet",
-        .startWithSimulatedSpeech = false,
-    });
+    InteractionController controller;
     (void)controller.enterListening();
 
     // Same-window click with hasSpeech == false & empty pipeline: allowed, stays in Stage 1.
     const auto allowedClick = controller.handleSameWindowClick(false);
-    if (!expect(!allowedClick.consumed && allowedClick.textToCopyToClipboard.empty() &&
+    if (!expect(!allowedClick.consumed && !allowedClick.rescuePendingToClipboard &&
                     allowedClick.nextStage == Stage::listening &&
                     controller.currentStage() == Stage::listening,
                 "same-window click without speech/pipeline must stay listening")) {
         return false;
     }
 
-    // Same-window click with hasSpeech == true: safety net copies to clipboard, resets hasSpeech,
-    // stays in Stage 1.
-    (void)controller.simulateSpeech();
+    // Same-window click with hasSpeech == true: rescues buffered audio to clipboard.
+    (void)controller.setHasSpeech(true);
     const auto pendingSpeechClick = controller.handleSameWindowClick(false);
-    if (!expect(pendingSpeechClick.consumed &&
-                    pendingSpeechClick.textToCopyToClipboard == "Hello from mesharet" &&
-                    !controller.hasSpeech() && controller.currentStage() == Stage::listening,
-                "same-window click with speech must copy to clipboard and stay listening")) {
+    if (!expect(pendingSpeechClick.consumed && pendingSpeechClick.commitBufferedAudio &&
+                    pendingSpeechClick.rescuePendingToClipboard && !controller.hasSpeech() &&
+                    controller.currentStage() == Stage::listening,
+                "same-window click with speech must rescue to clipboard and stay listening")) {
         return false;
     }
 
-    // Same-window click with active pipeline: cancels pipeline and copies to clipboard.
+    // Same-window click with active pipeline: redirects pipeline results to clipboard.
     const auto busyPipelineClick = controller.handleSameWindowClick(true);
     if (!expect(busyPipelineClick.consumed && busyPipelineClick.cancelPendingPipeline &&
-                    busyPipelineClick.textToCopyToClipboard == "Hello from mesharet" &&
+                    busyPipelineClick.rescuePendingToClipboard &&
                     controller.currentStage() == Stage::listening,
-                "same-window click during active pipeline must cancel pipeline and copy")) {
+                "same-window click during active pipeline must redirect to clipboard")) {
         return false;
     }
 
     // Cross-window switch with no pending speech/pipeline: immediately exits Stage 1, hides HUD.
     const auto cleanSwitch = controller.handleWindowSwitch(false);
-    if (!expect(cleanSwitch.consumed && cleanSwitch.textToCopyToClipboard.empty() &&
+    if (!expect(cleanSwitch.consumed && !cleanSwitch.rescuePendingToClipboard &&
                     cleanSwitch.nextStage == Stage::idle && !cleanSwitch.hudVisible &&
                     controller.currentStage() == Stage::idle,
                 "clean window switch must exit listening and hide HUD")) {
         return false;
     }
 
-    // Cross-window switch with pending speech: copies to clipboard, temporary alert HUD, exits.
+    // Cross-window switch with pending speech: rescues to clipboard, temporary alert HUD, exits.
     (void)controller.enterListening();
-    (void)controller.simulateSpeech();
+    (void)controller.setHasSpeech(true);
     const auto speechSwitch = controller.handleWindowSwitch(false);
-    return expect(speechSwitch.consumed &&
-                      speechSwitch.textToCopyToClipboard == "Hello from mesharet" &&
+    return expect(speechSwitch.consumed && speechSwitch.commitBufferedAudio &&
+                      speechSwitch.rescuePendingToClipboard &&
                       speechSwitch.nextStage == Stage::idle && speechSwitch.hudVisible &&
                       speechSwitch.hudTemporaryAlert && controller.currentStage() == Stage::idle,
                   "window switch with pending speech must rescue to clipboard, alert, and exit");
@@ -229,16 +396,15 @@ namespace {
     using mesharet::core::InteractionController;
 
     InteractionController controller(InteractionConfig{
-        .staticTestText = "Hello from mesharet",
         .doubleEnterSafety = true,
-        .startWithSimulatedSpeech = true,
     });
     (void)controller.enterListening();
+    (void)controller.setHasSpeech(true);
 
     const auto firstEnter = controller.handleControlKey(ControlKey::enter);
-    if (!expect(firstEnter.consumed && firstEnter.textToInsert == "Hello from mesharet" &&
+    if (!expect(firstEnter.consumed && firstEnter.commitBufferedAudio &&
                     firstEnter.followUpKey == FollowUpKey::none && !controller.hasSpeech(),
-                "Double-Enter 1st Enter must insert text only")) {
+                "Double-Enter 1st Enter must commit text only")) {
         return false;
     }
 
@@ -248,9 +414,10 @@ namespace {
     }
 
     const auto secondEnter = controller.handleControlKey(ControlKey::enter);
-    return expect(secondEnter.consumed && secondEnter.textToInsert.empty() &&
+    return expect(secondEnter.consumed && !secondEnter.commitBufferedAudio &&
+                      secondEnter.sendFollowUpImmediately &&
                       secondEnter.followUpKey == FollowUpKey::enter,
-                  "Double-Enter 2nd Enter must pass Enter through");
+                  "Double-Enter 2nd Enter must pass Enter through immediately");
 }
 
 } // namespace
@@ -258,6 +425,18 @@ namespace {
 int main() {
     try {
         if (!testGreetingAndVersion()) {
+            return EXIT_FAILURE;
+        }
+        if (!testAiConfigAndPrompts()) {
+            return EXIT_FAILURE;
+        }
+        if (!testWavEncoder()) {
+            return EXIT_FAILURE;
+        }
+        if (!testVadAudioBuffer()) {
+            return EXIT_FAILURE;
+        }
+        if (!testMistralClientWithMockHttp()) {
             return EXIT_FAILURE;
         }
         if (!testHasSpeechAndControlKeys()) {
