@@ -4,12 +4,11 @@
 #include "platform/notifier.hpp"
 
 #include <memory>
-#include <utility>
 
 namespace mesharet::platform {
 
 LinuxDesktopApp::LinuxDesktopApp(core::InteractionConfig config)
-    : interactionConfig(std::move(config)) {}
+    : interactionConfig(config) {}
 
 std::expected<void, std::string> LinuxDesktopApp::run() {
     const auto greeting = core::getGreeting();
@@ -20,13 +19,13 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
     const auto notifier = createGuiNotifier();
     const std::string message =
         *greeting +
-        "\n\n(Linux Wayland/X11 tray & key-capture adapter pending; static test text: '" +
-        interactionConfig.staticTestText + "')";
+        "\n\n(Linux Wayland/X11 tray & key-capture adapter pending; initial mode: '" +
+        std::string{core::dictationModeLabel(interactionConfig.initialMode)} + "')";
     return notifier->notify("mesharet", message);
 }
 
 std::unique_ptr<IDesktopApp> createDesktopApp(core::InteractionConfig config) {
-    return std::make_unique<LinuxDesktopApp>(std::move(config));
+    return std::make_unique<LinuxDesktopApp>(config);
 }
 
 } // namespace mesharet::platform

@@ -50,9 +50,10 @@ Before touching audio or HTTP, solve the **hardest desktop-integration problem**
 - [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
 - [ ] Model Selection
 - [ ] Itroduce 4 modes: Verbatim, Proofread, Editorial, Commandline
-- [ ] Fullstop should not apear, if it is not a sentence
 - [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
 - [ ] Allow static language sele selection
+- [ ] In case of usage with space, handle the conundrum to distinguish between a manual insertion after a sentence or inside a sentence. So, for example, can we, how do we correctly place full stops or do uppercase writing at the beginning of the next sentence in case of these mixed manual/automatic modes?
+
 
 ### Ideas
 - [ ] Audio recording in RAM (cross-platform capture backend)
@@ -89,11 +90,12 @@ Before touching audio or HTTP, solve the **hardest desktop-integration problem**
 ## Deferred
 
 ## In Progress
-- [ ] First audio und LLM
 - [ ] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
 - [ ] Clarify what to do with the kategory.svg logo. I think it should be GPLed too.
 
 ## Done
+- [x] Fullstop should not apear, if it is not a sentence
+- [x] First audio und LLM
 - [x] Build and run `mesharet-cli` and `mesharet` executables on Windows and Linux/WSL, verifying that the "Hello World" message is displayed correctly in all three modes (CLI, Windows GUI, Linux GUI)
 - [x] Set indentation to 4 in VS Code and add `.editorconfig` for cross-editor consistency
 - [x] Learn to build project using CMakePresets.json (version 6) with Ninja generator on Windows (MSVC) and Linux/WSL (GCC 14+)

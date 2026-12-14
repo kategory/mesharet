@@ -64,7 +64,8 @@ std::expected<void, std::string> LinuxNotifier::notify(std::string_view title,
         const std::string messageStr{message};
 
         if (tryRunDialogCommand(
-                {"zenity", "--info", "--title=" + titleStr, "--text=" + messageStr})) {
+                {"zenity", "--info", "--no-markup", "--title=" + titleStr,
+                 "--text=" + messageStr})) {
             return {};
         }
         if (tryRunDialogCommand({"kdialog", "--title", titleStr, "--msgbox", messageStr})) {

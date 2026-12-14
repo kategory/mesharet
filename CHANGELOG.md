@@ -32,3 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Platform abstraction `mesharet::platform::INotifier` with `ConsoleNotifier` (`std::println` + UTF-8 console setup on Windows), `WindowsNotifier` (`MessageBoxW` with UTF-8 to UTF-16 conversion), and `LinuxNotifier` (`zenity` / `kdialog` / `xmessage` with automatic `stdout` fallback on headless systems).
   - Two executables: `mesharet` (GUI entry point, `/SUBSYSTEM:WINDOWS` on Windows with embedded `PerMonitorV2` DPI-awareness and Common Controls v6 manifest) and `mesharet-cli` (CLI entry point, `/SUBSYSTEM:CONSOLE` on Windows).
   - Automated `CTest` unit tests for `mesharetCore` (`tests/testCore.cpp`).
+
+### Fixed
+- **Linux GUI Dialogs (`platform/linux/linuxNotifier.cpp`)**: Added `--no-markup` to the `zenity --info` invocation so plain-text messages containing characters like `&`, `<`, or `>` are not misinterpreted as Pango markup.
+- **Linux Build (`platform/linux/linuxDesktopApp.cpp`)**: Updated `LinuxDesktopApp::run()` to reference `core::dictationModeLabel(interactionConfig.initialMode)` instead of the removed Milestone 2 `InteractionConfig::staticTestText` field, and removed redundant `std::move` calls on the now trivially-copyable `InteractionConfig`.
