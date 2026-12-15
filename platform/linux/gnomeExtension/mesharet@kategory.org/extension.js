@@ -1,3 +1,21 @@
+// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of Mesharet.
+//
+// Mesharet is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Mesharet is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -7,12 +25,16 @@ import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const DAEMON_BUS_NAME = 'org.kategory.Mesharet';
 const DAEMON_OBJECT_PATH = '/org/kategory/Mesharet';
 const SHELL_BRIDGE_OBJECT_PATH = '/org/kategory/Mesharet/ShellBridge';
+const MESHARET_VERSION = '0.1.0';
+const MESHARET_COPYRIGHT = 'Copyright (C) 2026 Jörg Kunze';
+const MESHARET_LICENSE_URL = 'https://www.gnu.org/licenses/';
 
 const DAEMON_IFACE_XML = `
 <node>
@@ -111,6 +133,7 @@ export default class MesharetExtension extends Extension {
         this._dragOriginX = 0;
         this._dragOriginY = 0;
         this._customHudPos = null;
+        this._aboutDialog = null;
 
         this._createPanelIndicator();
         this._createMiniHud();
@@ -157,6 +180,7 @@ export default class MesharetExtension extends Extension {
         }
 
         this._stopHudDrag();
+        this._closeAboutDialog();
         this._disconnectDaemonProxy();
 
         if (this._shellBridgeExported) {
@@ -230,6 +254,10 @@ export default class MesharetExtension extends Extension {
         }
 
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        this._menuAboutItem = new PopupMenu.PopupMenuItem('About Mesharet...');
+        this._menuAboutItem.connect('activate', () => this._showAboutDialog());
+        this._indicator.menu.addMenuItem(this._menuAboutItem);
 
         this._menuQuitItem = new PopupMenu.PopupMenuItem('Exit mesharet');
         this._menuQuitItem.connect('activate', () => this._callDaemon('Quit'));
@@ -308,6 +336,20 @@ export default class MesharetExtension extends Extension {
             return Clutter.EVENT_STOP;
         });
 
+        this._aboutPill = new St.Label({
+            text: 'i',
+            style_class: 'mesharet-pill mesharet-pill-about',
+            reactive: true,
+            can_focus: false,
+            track_hover: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._aboutPill.connect('button-press-event', () => Clutter.EVENT_STOP);
+        this._aboutPill.connect('button-release-event', () => {
+            this._showAboutDialog();
+            return Clutter.EVENT_STOP;
+        });
+
         this._stopPill = new St.Label({
             text: 'Esc',
             style_class: 'mesharet-pill mesharet-pill-stop',
@@ -324,6 +366,7 @@ export default class MesharetExtension extends Extension {
 
         this._hudPillsBox.add_child(this._speechPill);
         this._hudPillsBox.add_child(this._modePill);
+        this._hudPillsBox.add_child(this._aboutPill);
         this._hudPillsBox.add_child(this._stopPill);
 
         topRow.add_child(this._hudDot);
@@ -339,6 +382,85 @@ export default class MesharetExtension extends Extension {
         this._hud.add_child(this._hudStatus);
 
         Main.layoutManager.uiGroup.add_child(this._hud);
+    }
+
+    _closeAboutDialog() {
+        if (this._aboutDialog) {
+            this._aboutDialog.close();
+            this._aboutDialog.destroy();
+            this._aboutDialog = null;
+        }
+    }
+
+    _showAboutDialog() {
+        this._closeAboutDialog();
+
+        const dialog = new ModalDialog.ModalDialog({
+            styleClass: 'mesharet-about-dialog',
+            destroyOnClose: true,
+        });
+
+        const contentBox = new St.BoxLayout({
+            vertical: true,
+            style_class: 'mesharet-about-content',
+        });
+
+        const titleLabel = new St.Label({
+            text: `Mesharet v${MESHARET_VERSION}`,
+            style_class: 'mesharet-about-title',
+        });
+        const copyrightLabel = new St.Label({
+            text: MESHARET_COPYRIGHT,
+            style_class: 'mesharet-about-copyright',
+        });
+        const licenseLabel = new St.Label({
+            text:
+                'Mesharet is Free Software licensed under the GNU General Public License v3.0 ' +
+                'or later (GPL-3.0-or-later). You are free to use, study, modify, and ' +
+                'redistribute it under the terms of the GNU GPL.\n\n' +
+                'This program is distributed in the hope that it will be useful, but WITHOUT ' +
+                'ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS ' +
+                'FOR A PARTICULAR PURPOSE.\n\n' +
+                'Third-party attributions: see THIRD_PARTY_LICENSES.md.',
+            style_class: 'mesharet-about-body',
+        });
+        licenseLabel.clutter_text.line_wrap = true;
+
+        const linkButton = new St.Button({
+            label: MESHARET_LICENSE_URL,
+            style_class: 'mesharet-about-link',
+            x_align: Clutter.ActorAlign.START,
+            can_focus: true,
+        });
+        linkButton.connect('clicked', () => {
+            try {
+                Gio.AppInfo.launch_default_for_uri(MESHARET_LICENSE_URL, null);
+            } catch (_err) {
+                // Ignore if no default browser is registered in this session.
+            }
+        });
+
+        contentBox.add_child(titleLabel);
+        contentBox.add_child(copyrightLabel);
+        contentBox.add_child(licenseLabel);
+        contentBox.add_child(linkButton);
+
+        dialog.contentLayout.add_child(contentBox);
+        dialog.addButton({
+            label: 'Close',
+            action: () => dialog.close(),
+            key: Clutter.KEY_Escape,
+            default: true,
+        });
+
+        dialog.connect('closed', () => {
+            if (this._aboutDialog === dialog) {
+                this._aboutDialog = null;
+            }
+        });
+
+        this._aboutDialog = dialog;
+        dialog.open();
     }
 
     _startHudDrag(stageX, stageY) {

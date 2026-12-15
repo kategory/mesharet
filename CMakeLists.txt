@@ -1,3 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Jörg Kunze
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of Mesharet.
+#
+# Mesharet is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# Mesharet is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 cmake_minimum_required(VERSION 3.25)
 
 project(
@@ -90,6 +108,8 @@ add_library(mesharetCore STATIC
     core/httpClient.hpp
     core/interactionModel.hpp
     core/interactionModel.cpp
+    core/licenseInfo.hpp
+    core/licenseInfo.cpp
     core/mistralClient.hpp
     core/mistralClient.cpp
     core/vadAudioBuffer.hpp
@@ -136,7 +156,7 @@ if(WIN32)
         platform/windows/windowsTextInjector.hpp
         platform/windows/windowsTextInjector.cpp
     )
-    target_link_libraries(mesharetPlatform PRIVATE user32 gdi32 shell32 dwmapi winhttp ole32)
+    target_link_libraries(mesharetPlatform PRIVATE user32 gdi32 shell32 comctl32 dwmapi winhttp ole32)
 elseif(UNIX)
     find_package(CURL REQUIRED)
     find_package(PkgConfig REQUIRED)
@@ -202,3 +222,13 @@ if(mesharetBuildTests)
     target_link_libraries(testCore PRIVATE mesharetCore mesharetWarnings)
     add_test(NAME testCore COMMAND testCore)
 endif()
+
+# ------------------------------------------------------------------------------
+# 6. License & Attribution Packaging (bundled with all binary releases)
+# ------------------------------------------------------------------------------
+install(
+    FILES
+        "${CMAKE_SOURCE_DIR}/COPYING"
+        "${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
+    DESTINATION share/licenses/mesharet
+)

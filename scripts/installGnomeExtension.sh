@@ -1,4 +1,23 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Jörg Kunze
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of Mesharet.
+#
+# Mesharet is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# Mesharet is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 set -euo pipefail
 
 # Installs the thin GNOME Shell extension (mesharet@kategory.org) into the current user's
@@ -30,6 +49,9 @@ cp "${sourceDir}/schemas/org.gnome.shell.extensions.mesharet.gschema.xml" "${tar
 
 if [[ -f "${repoRoot}/assets/kategory.svg" ]]; then
     cp "${repoRoot}/assets/kategory.svg" "${targetDir}/icons/kategory.svg"
+fi
+if [[ -f "${repoRoot}/COPYING" ]]; then
+    cp "${repoRoot}/COPYING" "${targetDir}/COPYING"
 fi
 
 echo "2. Compiling GSettings schema"

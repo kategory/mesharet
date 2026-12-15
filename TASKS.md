@@ -1,4 +1,93 @@
+<!--
+SPDX-FileCopyrightText: 2026 Jörg Kunze
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of Mesharet.
+
+Mesharet is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Mesharet is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+-->
+
 # Tasks
+
+
+## Open
+
+### Next Steps
+- [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
+- [ ] Model Selection
+- [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
+- [ ] Allow static language selection
+- [ ] In case of usage with space, handle the conundrum to distinguish between a manual insertion after a sentence or inside a sentence. So, for example, can we, how do we correctly place full stops or do uppercase writing at the beginning of the next sentence in case of these mixed manual/automatic modes?
+- [ ] Command line prompt: create valid bash/linux commands only
+- [ ] bash extension
+
+
+### Ideas
+- [ ] Use (configurable) context bias for transcribe
+- [ ] Use (configurable) prompt amendments for editorial LLM
+- [ ] Make the threshold for detecting silence as opposed to speech configurable
+- [ ] 
+- [ ] 
+- [ ] Modes:
+| Mode Name (UI / Config) | Behavior in Mesharet |
+| :--- | :--- |
+| **`Verbatim`** *(or `Raw`)* | Unmodified raw transcript without editorial changes |
+| **`Proofread`** | Spelling, punctuation, and obvious slips of the tongue only |
+| **`Copyedit`** | Standard copyediting (grammar, style, and flow while preserving voice) |
+| **`Editorial`** *(or `Substantive Edit`)* | Deep editorial revision including restructuring and fact-checking |
+| **`Commandline`** | Generates valid bash/linux commands only |
+- [ ] Merge Proofread and Copyendit
+- [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
+
+### Issues
+
+### Features
+
+### UI
+
+### Installation
+- [ ] Upload to GitHub
+- [ ] GitHub Actions CI
+- [ ] Later ans maybe: Enable GitHub Actions CI/CD for Windows and Linux/WSL (Ninja + CTest)
+- [ ] Provide ready to install material for Windows and Linux/WSL (Ninja + CTest) via GitHub Releases (like msi files for Windows and AppImage for Linux)
+
+### Internal
+- [ ] Commit translated `BRIEFING.md` to Git history and remove it afterwards
+
+## Deferred
+
+## In Progress
+- [ ] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
+- [ ] Clarify what to do with the kategory.svg logo. I think it should be GPLed too.
+
+## Done
+- [x] Fullstop should not apear, if it is not a sentence
+- [x] First audio und LLM
+- [x] Build and run `mesharet-cli` and `mesharet` executables on Windows and Linux/WSL, verifying that the "Hello World" message is displayed correctly in all three modes (CLI, Windows GUI, Linux GUI)
+- [x] Set indentation to 4 in VS Code and add `.editorconfig` for cross-editor consistency
+- [x] Learn to build project using CMakePresets.json (version 6) with Ninja generator on Windows (MSVC) and Linux/WSL (GCC 14+)
+- [x] Milestone 1: C++23 project skeleton, dual entry points (`mesharet` & `mesharet-cli`), CMake/Ninja presets, and `CTest` verification
+- [x] Audio recording in RAM (cross-platform capture backend)
+- [x] AI API client integration (Gemini Flash / Mistral)
+- [x] Universal keyboard text insertion (Windows SendInput / Linux X11 & Wayland)
+- [x] Define C++/CMake release packaging workflow (`dist/` deliverables)
+
+### Issues
+
+### Features
+
+
 
 ## Plan
 
@@ -43,66 +132,3 @@ Before touching audio or HTTP, solve the **hardest desktop-integration problem**
 ---
 
 **Summary of my counsel:** Validate the **Linux build** briefly next (Step 1) so your cross-platform foundation is proven, then immediately tackle **Hotkey + Text Injection into Excel/Browser** (Step 2) before **Audio + Mistral** (Step 3), because focus-free text injection into complex apps like Google Sheets and Excel is where the trickiest edge cases live.
-
-## Open
-
-### Next Steps
-- [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
-- [ ] Model Selection
-- [ ] Itroduce 4 modes: Verbatim, Proofread, Editorial, Commandline
-- [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
-- [ ] Allow static language sele selection
-- [ ] In case of usage with space, handle the conundrum to distinguish between a manual insertion after a sentence or inside a sentence. So, for example, can we, how do we correctly place full stops or do uppercase writing at the beginning of the next sentence in case of these mixed manual/automatic modes?
-- [ ] Command line prompt: create valid bash/linux commands only
-- [ ] bash extension
-
-
-### Ideas
-- [ ] Audio recording in RAM (cross-platform capture backend)
-- [ ] AI API client integration (Gemini Flash / Mistral)
-- [ ] Universal keyboard text insertion (Windows SendInput / Linux X11 & Wayland)
-- [ ] Define C++/CMake release packaging workflow (`dist/` deliverables)
-- [ ] Use (configurable) context bias for transcribe
-- [ ] Use (configurable) prompt amendments for editorial LLM
-- [ ] Make the threshold for detecting silence as opposed to speech configurable
-- [ ] 
-- [ ] 
-- [ ] Modes:
-| Mode Name (UI / Config) | Behavior in Mesharet |
-| :--- | :--- |
-| **`Verbatim`** *(or `Raw`)* | Unmodified raw transcript without editorial changes |
-| **`Proofread`** | Spelling, punctuation, and obvious slips of the tongue only |
-| **`Copyedit`** | Standard copyediting (grammar, style, and flow while preserving voice) |
-| **`Editorial`** *(or `Substantive Edit`)* | Deep editorial revision including restructuring and fact-checking |
-
-### Issues
-
-### Features
-
-### UI
-
-### Installation
-- [ ] Upload to GitHub
-- [ ] GitHub Actions CI
-- [ ] Later ans maybe: Enable GitHub Actions CI/CD for Windows and Linux/WSL (Ninja + CTest)
-
-### Internal
-- [ ] Commit translated `BRIEFING.md` to Git history and remove it afterwards
-
-## Deferred
-
-## In Progress
-- [ ] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
-- [ ] Clarify what to do with the kategory.svg logo. I think it should be GPLed too.
-
-## Done
-- [x] Fullstop should not apear, if it is not a sentence
-- [x] First audio und LLM
-- [x] Build and run `mesharet-cli` and `mesharet` executables on Windows and Linux/WSL, verifying that the "Hello World" message is displayed correctly in all three modes (CLI, Windows GUI, Linux GUI)
-- [x] Set indentation to 4 in VS Code and add `.editorconfig` for cross-editor consistency
-- [x] Learn to build project using CMakePresets.json (version 6) with Ninja generator on Windows (MSVC) and Linux/WSL (GCC 14+)
-- [x] Milestone 1: C++23 project skeleton, dual entry points (`mesharet` & `mesharet-cli`), CMake/Ninja presets, and `CTest` verification
-
-### Issues
-
-### Features

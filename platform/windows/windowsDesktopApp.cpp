@@ -1,5 +1,25 @@
+// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of Mesharet.
+//
+// Mesharet is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Mesharet is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 #include "platform/windows/windowsDesktopApp.hpp"
 
+#include "core/licenseInfo.hpp"
+#include "core/versionInfo.hpp"
 #include "core/wavEncoder.hpp"
 #include "platform/httpClientFactory.hpp"
 #include "platform/windows/resource.hpp"
@@ -18,8 +38,10 @@
 #endif
 #include <windows.h>
 
+#include <commctrl.h>
 #include <shellapi.h>
 
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,6 +65,7 @@ constexpr UINT wmSpeechDetected = WM_APP + 5;
 constexpr UINT wmSameWindowClick = WM_APP + 6;
 constexpr UINT wmWindowSwitchDetected = WM_APP + 7;
 constexpr UINT wmPipelineResult = WM_APP + 8;
+constexpr UINT wmHudShowAbout = WM_APP + 9;
 
 constexpr UINT_PTR timerPasteRemainderId = 1;
 constexpr UINT_PTR timerFollowUpId = 2;
@@ -62,6 +85,16 @@ constexpr UINT menuModeRawId = 1002;
 constexpr UINT menuModeProofreadId = 1003;
 constexpr UINT menuModeCommandLineId = 1004;
 constexpr UINT menuExitId = 1005;
+constexpr UINT menuAboutId = 1006;
+
+HRESULT CALLBACK aboutTaskDialogCallback(HWND hwnd, UINT notification, WPARAM /*wParam*/,
+                                         LPARAM lParam, LONG_PTR /*refData*/) {
+    if (notification == TDN_HYPERLINK_CLICKED && lParam != 0) {
+        const auto* url = reinterpret_cast<const wchar_t*>(lParam);
+        ShellExecuteW(hwnd, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
+    }
+    return S_OK;
+}
 
 [[nodiscard]] bool isKeyDown(int virtualKey) {
     return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
@@ -246,6 +279,11 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
             if (messageWindow != nullptr) {
                 PostMessageW(messageWindow, wmHudStopListening, 0, 0);
             }
+        },
+        [this]() {
+            if (messageWindow != nullptr) {
+                PostMessageW(messageWindow, wmHudShowAbout, 0, 0);
+            }
         });
     if (!hudResult) {
         cleanup();
@@ -421,6 +459,7 @@ void WindowsDesktopApp::showTrayContextMenu() {
                 L"Mode: Command Line (Enter inserts only)");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, menuAboutId, L"About Mesharet...");
     AppendMenuW(menu, MF_STRING, menuExitId, L"Exit mesharet");
 
     POINT cursorPos{};
@@ -432,6 +471,57 @@ void WindowsDesktopApp::showTrayContextMenu() {
     DestroyMenu(menu);
 
     if (controller.currentStage() == core::Stage::listening && keyboardHook == nullptr) {
+        (void)installStage1Hooks();
+    }
+}
+
+void WindowsDesktopApp::showAboutDialog() {
+    if (aboutDialogOpen) {
+        return;
+    }
+    aboutDialogOpen = true;
+
+    const bool hooksWereInstalled = (keyboardHook != nullptr);
+    if (hooksWereInstalled) {
+        uninstallStage1Hooks();
+    }
+
+    const std::wstring mainInstruction = utf8ToWide(
+        std::format("{} v{} (commit {})", core::licenseInfo::applicationName,
+                    core::versionInfo::version, core::versionInfo::gitCommit));
+    const std::wstring content = utf8ToWide(std::format(
+        "{0}\n\n"
+        "Mesharet is Free Software licensed under the GNU General Public License v3.0 or later "
+        "({1}). You are free to use, study, modify, and redistribute it under the terms of the "
+        "GNU GPL.\n\n"
+        "This program is distributed in the hope that it will be useful, but WITHOUT ANY "
+        "WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A "
+        "PARTICULAR PURPOSE.\n\n"
+        "License: <a href=\"{2}\">{2}</a>\n"
+        "Third-party attributions: see {3} (bundled with Mesharet).",
+        core::licenseInfo::copyrightLine, core::licenseInfo::spdxIdentifier,
+        core::licenseInfo::licenseUrl, core::licenseInfo::thirdPartyLicensesFile));
+
+    TASKDIALOGCONFIG dialogConfig{};
+    dialogConfig.cbSize = sizeof(TASKDIALOGCONFIG);
+    dialogConfig.hwndParent = nullptr;
+    dialogConfig.hInstance = GetModuleHandleW(nullptr);
+    dialogConfig.dwFlags = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION;
+    dialogConfig.dwCommonButtons = TDCBF_OK_BUTTON;
+    dialogConfig.pszWindowTitle = L"About Mesharet";
+    dialogConfig.pszMainIcon = MAKEINTRESOURCEW(IDI_MESHARET_APP);
+    dialogConfig.pszMainInstruction = mainInstruction.c_str();
+    dialogConfig.pszContent = content.c_str();
+    dialogConfig.pfCallback = &aboutTaskDialogCallback;
+
+    if (FAILED(TaskDialogIndirect(&dialogConfig, nullptr, nullptr, nullptr))) {
+        const std::wstring fallbackText = utf8ToWide(core::formatAboutSummary());
+        MessageBoxW(nullptr, fallbackText.c_str(), L"About Mesharet", MB_OK | MB_ICONINFORMATION);
+    }
+
+    aboutDialogOpen = false;
+    if (hooksWereInstalled && controller.currentStage() == core::Stage::listening &&
+        keyboardHook == nullptr) {
         (void)installStage1Hooks();
     }
 }
@@ -1070,6 +1160,9 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
         case wmHudStopListening:
             self->applyAction(self->controller.exitListening());
             return 0;
+        case wmHudShowAbout:
+            self->showAboutDialog();
+            return 0;
         case WM_COMMAND:
             switch (LOWORD(wParam)) {
                 case menuToggleListeningId:
@@ -1083,6 +1176,9 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                     return 0;
                 case menuModeCommandLineId:
                     self->applyAction(self->controller.setMode(core::DictationMode::commandLine));
+                    return 0;
+                case menuAboutId:
+                    self->showAboutDialog();
                     return 0;
                 case menuExitId:
                     PostQuitMessage(0);

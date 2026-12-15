@@ -1,6 +1,25 @@
+// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of Mesharet.
+//
+// Mesharet is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Mesharet is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 #include "core/aiConfig.hpp"
 #include "core/greeting.hpp"
 #include "core/interactionModel.hpp"
+#include "core/licenseInfo.hpp"
 #include "core/mistralClient.hpp"
 #include "core/wavEncoder.hpp"
 #include "platform/audioCapture.hpp"
@@ -26,6 +45,7 @@ void printUsage() {
     std::println("");
     std::println("Usage:");
     std::println("  mesharet-cli                                   Print greeting");
+    std::println("  mesharet-cli --version                         Show version and license notice");
     std::println("  mesharet-cli --models                          Show active model defaults");
     std::println("  mesharet-cli --record [--mode <mode>]          Record mic in RAM until Enter");
     std::println("  mesharet-cli --transcribe <file.wav> [--mode <mode>]");
@@ -210,6 +230,10 @@ int main(int argc, char** argv) {
             const std::string_view arg(argv[index]);
             if (arg == "--help" || arg == "-h") {
                 printUsage();
+                return EXIT_SUCCESS;
+            }
+            if (arg == "--version" || arg == "-v") {
+                std::println("{}", mesharet::core::formatCliVersionNotice("mesharet-cli"));
                 return EXIT_SUCCESS;
             }
             if (arg == "--models") {

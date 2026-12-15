@@ -1,7 +1,26 @@
+// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of Mesharet.
+//
+// Mesharet is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Mesharet is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 #include "core/aiConfig.hpp"
 #include "core/greeting.hpp"
 #include "core/httpClient.hpp"
 #include "core/interactionModel.hpp"
+#include "core/licenseInfo.hpp"
 #include "core/mistralClient.hpp"
 #include "core/vadAudioBuffer.hpp"
 #include "core/versionInfo.hpp"
@@ -79,6 +98,30 @@ public:
 
     return expect(!mesharet::core::versionInfo::version.empty(),
                   "versionInfo::version must not be empty");
+}
+
+[[nodiscard]] bool testLicenseInfo() {
+    const std::string cliNotice = mesharet::core::formatCliVersionNotice("mesharet-cli");
+    if (!expect(cliNotice.find("mesharet-cli ") != std::string::npos &&
+                    cliNotice.find(mesharet::core::versionInfo::version) != std::string::npos &&
+                    cliNotice.find("Copyright (C) 2026") != std::string::npos &&
+                    cliNotice.find("License GPLv3+") != std::string::npos &&
+                    cliNotice.find("https://gnu.org/licenses/gpl.html") != std::string::npos &&
+                    cliNotice.find("NO WARRANTY") != std::string::npos,
+                "formatCliVersionNotice must include version, copyright, GPLv3+, URL, and no "
+                "warranty")) {
+        return false;
+    }
+
+    const std::string about = mesharet::core::formatAboutSummary();
+    return expect(about.find("Mesharet v") != std::string::npos &&
+                      about.find("Copyright (C) 2026") != std::string::npos &&
+                      about.find("GPL-3.0-or-later") != std::string::npos &&
+                      about.find("WITHOUT ANY WARRANTY") != std::string::npos &&
+                      about.find("https://www.gnu.org/licenses/") != std::string::npos &&
+                      about.find("THIRD_PARTY_LICENSES.md") != std::string::npos,
+                  "formatAboutSummary must include version, copyright, GPLv3+, warranty "
+                  "disclaimer, license URL, and third-party license reference");
 }
 
 [[nodiscard]] bool testAiConfigAndPrompts() {
@@ -472,6 +515,9 @@ public:
 int main() {
     try {
         if (!testGreetingAndVersion()) {
+            return EXIT_FAILURE;
+        }
+        if (!testLicenseInfo()) {
             return EXIT_FAILURE;
         }
         if (!testAiConfigAndPrompts()) {

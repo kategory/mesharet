@@ -1,3 +1,23 @@
+<!--
+SPDX-FileCopyrightText: 2026 Jörg Kunze
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of Mesharet.
+
+Mesharet is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Mesharet is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+-->
+
 # mesharet
 
 > **About the name:** In the Hebrew Bible, **Joshua** (*Yehoshua*) is repeatedly referred to as the **Mesharet** (*מְשָׁרֵת*) of Moses (e.g., Exodus 24:13, 33:11; Joshua 1:1). Biblical Hebrew deliberately distinguishes between an *Eved* (servant/slave) and a *Mesharet*: the latter was a free, highly respected personal assistant, confidant, and "right hand" who supported Moses in leadership and eventually became his successor.
@@ -79,3 +99,16 @@ Run the executables (adjust path if using `linuxLocal`):
 ./build/linuxLocal/mesharet-cli
 ./build/linuxLocal/mesharet
 ```
+
+---
+
+## License
+
+**Mesharet** is Free Software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. You are free to use, study, modify, and redistribute it under the terms of the GNU GPL.
+
+- Full license text: [COPYING](COPYING)
+- Third-party dependency attributions: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+
+**Copyright year ranges:** Following FSF conventions, any hyphenated year range in copyright notices across this repository (for example, `2026-2028`) represents every inclusive year in that span.
+
+**Cloud API transparency:** Cloud speech transcription and editorial LLM features require your own API key (for example, a Mistral API key) and send recorded audio or text directly to your configured provider.

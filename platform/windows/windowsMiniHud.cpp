@@ -1,3 +1,21 @@
+// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of Mesharet.
+//
+// Mesharet is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Mesharet is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 #include "platform/windows/windowsMiniHud.hpp"
 
 #ifndef NOMINMAX
@@ -38,7 +56,7 @@ constexpr COLORREF colorDarkBlue = RGB(25, 118, 225); // #1976E1
 constexpr COLORREF colorWhite = RGB(255, 255, 255);   // #FFFFFF
 constexpr COLORREF colorBlack = RGB(0, 0, 0);         // #000000
 
-constexpr int baseHudWidth = 496;
+constexpr int baseHudWidth = 528;
 constexpr int baseHudHeight = 70;
 constexpr int baseBottomMargin = 28;
 
@@ -90,9 +108,11 @@ WindowsMiniHud::~WindowsMiniHud() {
 
 std::expected<void, std::string>
 WindowsMiniHud::create(std::function<void()> onCycleModeCallback,
-                       std::function<void()> onStopCallback) {
+                       std::function<void()> onStopCallback,
+                       std::function<void()> onShowAboutCallback) {
     onCycleMode = std::move(onCycleModeCallback);
     onStop = std::move(onStopCallback);
+    onShowAbout = std::move(onShowAboutCallback);
 
     HINSTANCE instance = GetModuleHandleW(nullptr);
 
@@ -303,6 +323,7 @@ void WindowsMiniHud::paint() {
     DeleteObject(dotBrush);
 
     modeButtonRect = {};
+    aboutButtonRect = {};
     stopButtonRect = {};
 
     const int pillHeight = scaleDpi(22, dpi);
@@ -322,6 +343,16 @@ void WindowsMiniHud::paint() {
         DrawTextW(memDc, L"Esc", -1, &stopRect,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         rightEdge = stopRect.left - gap;
+
+        // [i] About pill (clickable)
+        const int aboutWidth = scaleDpi(24, dpi);
+        RECT aboutRect{rightEdge - aboutWidth, pillTop, rightEdge, pillTop + pillHeight};
+        aboutButtonRect = {aboutRect.left, aboutRect.top, aboutRect.right, aboutRect.bottom};
+        drawRoundedPill(memDc, aboutRect, pillRadius, colorGray40);
+        SetTextColor(memDc, colorWhite);
+        DrawTextW(memDc, L"i", -1, &aboutRect,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        rightEdge = aboutRect.left - gap;
 
         // Mode pill (clickable, Kategory Dark Blue)
         const int modeWidth = scaleDpi(108, dpi);
@@ -385,6 +416,8 @@ void WindowsMiniHud::paint() {
 bool WindowsMiniHud::isOverClickablePill(int x, int y) const noexcept {
     return pointInHitRect(x, y, modeButtonRect.left, modeButtonRect.top, modeButtonRect.right,
                           modeButtonRect.bottom) ||
+           pointInHitRect(x, y, aboutButtonRect.left, aboutButtonRect.top, aboutButtonRect.right,
+                          aboutButtonRect.bottom) ||
            pointInHitRect(x, y, stopButtonRect.left, stopButtonRect.top, stopButtonRect.right,
                           stopButtonRect.bottom);
 }
@@ -438,6 +471,14 @@ void WindowsMiniHud::handleLeftButtonUp(int x, int y) {
                        modeButtonRect.bottom)) {
         if (onCycleMode) {
             onCycleMode();
+        }
+        return;
+    }
+
+    if (pointInHitRect(x, y, aboutButtonRect.left, aboutButtonRect.top, aboutButtonRect.right,
+                       aboutButtonRect.bottom)) {
+        if (onShowAbout) {
+            onShowAbout();
         }
         return;
     }

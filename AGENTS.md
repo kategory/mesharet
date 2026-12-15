@@ -1,3 +1,23 @@
+<!--
+SPDX-FileCopyrightText: 2026 Jörg Kunze
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of Mesharet.
+
+Mesharet is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Mesharet is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+-->
+
 # mesharet – Project Guidelines and Conventions
 
 This document defines the binding architectural, stylistic, branding, and workflow rules for the C++23 project **mesharet** (by **Kategory**). All developers and AI agents must follow these guidelines.
@@ -53,7 +73,7 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
   2. Built-in CMake filenames and variables (`CMakeLists.txt`, `CMakePresets.json`, `CMAKE_*`, `WIN32`, `UNIX`).
   3. C++ standard library (`std::*`), Win32 API (`MessageBoxW`, `SetConsoleOutputCP`, `CP_UTF8`), and compiler macros (`_WIN32`, `__linux__`).
   4. Hyphenated executable names (`mesharet-cli`), CLI flags (`--help`, `--version`), and release deliverable filenames.
-  5. Root-level standard documentation files (`AGENTS.md`, `TASKS.md`, `CHANGELOG.md`, `DECISIONS.md`, `README.md`, `INSTALL.md`).
+  5. Root-level standard documentation and license files (`AGENTS.md`, `TASKS.md`, `CHANGELOG.md`, `DECISIONS.md`, `README.md`, `INSTALL.md`, `COPYING`, `THIRD_PARTY_LICENSES.md`).
 
 ---
 
@@ -144,4 +164,38 @@ All colors apply identically in Light and Dark mode:
 * **Git Tags:** Releases synchronize `CMakeLists.txt`, `CHANGELOG.md`, and `TASKS.md`, followed by a release commit (`Release vX.Y.Z`) and an annotated Git tag (`vX.Y.Z`).
 * **Delivery Target Concept (adapted from Sunshine; concrete C++/CMake packaging TBD):**
   * Deliverables are written to `dist/` (`<KATEGORY_TEMPORARY>/mesharet/dist` when `KATEGORY_TEMPORARY` is set) following the two-file naming convention `<YYYY-MM-DDTHH.MM.SS> v<version> mesharet[-<customer>]-install.exe` and companion `<...>-install.pdf`.
+  * **Mandatory License Bundling:** Every binary release package or installer must bundle both `COPYING` and `THIRD_PARTY_LICENSES.md`.
   * **Backward Compatibility & In-Place Updates:** Existing user configuration files must remain compatible across updates (with defensive defaults and on-the-fly migration). If an unavoidable breaking file-format change occurs, developers and AI agents must emit a prominent warning (`⚠️ WARNING: Breaking file format change to <filename>`) in conversation, `CHANGELOG.md`, and `INSTALL.md`.
+
+---
+
+## 7. Licensing & Copyright Maintenance (`GPL-3.0-or-later`)
+
+Mesharet is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. All developers and AI agents must enforce the following rules on every change:
+
+* **Standard File Header (SPDX + Classic FSF Boilerplate):**
+  ```cpp
+  // SPDX-FileCopyrightText: 2026 Jörg Kunze
+  // SPDX-License-Identifier: GPL-3.0-or-later
+  //
+  // This file is part of Mesharet.
+  //
+  // Mesharet is free software: you can redistribute it and/or modify
+  // it under the terms of the GNU General Public License as published by
+  // the Free Software Foundation, either version 3 of the License, or
+  // (at your option) any later version.
+  //
+  // Mesharet is distributed in the hope that it will be useful,
+  // but WITHOUT ANY WARRANTY; without even the implied warranty of
+  // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  // GNU General Public License for more details.
+  //
+  // You should have received a copy of the GNU General Public License
+  // along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+  ```
+* **New Files:** Every newly created file whose syntax allows comments (`.cpp`, `.hpp`, `.hpp.in`, `.rc`, `.js`, `.css`, `CMakeLists.txt`, `.sh`, `.md`, `.xml`, config files like `.gitignore`/`.editorconfig`, etc.) must automatically include the standard SPDX + GPLv3 header above with the current year, adapted to the file's comment syntax (keeping shebangs like `#!/usr/bin/env bash` or `<?xml ...?>` declarations on line 1). Exclude only files whose syntax strictly forbids comments (e.g., `.json`), binary/logo assets, and verbatim license texts (`COPYING`).
+* **Modified Files:** Whenever modifying an existing file, check whether the current year is already covered by its `SPDX-FileCopyrightText` line:
+  * If not, update the copyright years to include the current year.
+  * Collapse consecutive years into hyphenated ranges (e.g., `2026-2027`, `2026-2028`) rather than comma-separated lists.
+  * Keep non-consecutive years comma-separated (e.g., `2026, 2028`).
+* **New Dependencies:** Whenever a new third-party library is added (e.g., via CMake `FetchContent` or system linkage), update `THIRD_PARTY_LICENSES.md` in the same change with its full copyright notice and license text/reference.

@@ -1,3 +1,21 @@
+// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of Mesharet.
+//
+// Mesharet is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Mesharet is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
 #pragma once
 
 #include "core/aiConfig.hpp"
@@ -87,6 +105,7 @@ private:
     unsigned int taskbarCreatedMessage{0};
     bool trayIconAdded{false};
     bool ownsTrayIcon{false};
+    bool aboutDialogOpen{false};
     std::uint64_t lastWindowSwitchExitTickMs{0};
     std::uint64_t activeTargetGeneration{1};
     std::array<bool, 256> swallowedVirtualKeys{};
@@ -106,6 +125,7 @@ private:
     void updateTrayTooltip();
     void removeTrayIcon();
     void showTrayContextMenu();
+    void showAboutDialog();
 
     [[nodiscard]] bool ensureMistralClientReady(std::string& errorMessage);
     [[nodiscard]] bool startLiveAudioCapture(std::string& errorMessage);

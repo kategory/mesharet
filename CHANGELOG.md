@@ -1,3 +1,23 @@
+<!--
+SPDX-FileCopyrightText: 2026 Jörg Kunze
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of Mesharet.
+
+Mesharet is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Mesharet is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+-->
+
 # Changelog
 
 All notable changes to this project will be documented in this file.
@@ -7,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **FSF-Compliant GNU GPLv3 Licensing & Notices (`COPYING`, `THIRD_PARTY_LICENSES.md`, `core/licenseInfo.*`, `src/mainCli.cpp`, `platform/windows/`, `platform/linux/gnomeExtension/`, `README.md`, `AGENTS.md`, `CMakeLists.txt`)**:
+  - Added verbatim official GNU GPLv3 text as `COPYING` and third-party license attributions (`nlohmann/json`, `miniaudio`, plus Linux dynamic system libraries) in `THIRD_PARTY_LICENSES.md`, with CMake `install()` packaging rules and GNOME extension license bundling.
+  - Added combined SPDX (`GPL-3.0-or-later`) + classic FSF GPLv3 headers across all comment-capable repository files and documented mandatory licensing maintenance rules in `AGENTS.md` and `README.md`.
+  - Added `core/licenseInfo.{hpp,cpp}`, GNU-style `mesharet-cli --version` output, and `About Mesharet...` dialogs accessible from both the system tray / top-bar menu and the Mini-HUD (`[i]` pill) on Windows (`TaskDialogIndirect` with clickable license hyperlink) and Linux GNOME Shell (`ModalDialog` with clickable license link).
 - **Milestone 4 (Linux Wayland GNOME Parity & `libcurl` HTTPS Client): Compositor-Independent `evdev`/`uinput` Stage-1 Proxy, `sd-bus` Session D-Bus Daemon, Thin GNOME 48 Shell Extension, Setup Scripts & Android/Bash Roadmap (`CMakeLists.txt`, `platform/linux/`, `scripts/`, `AGENTS.md`, `DECISIONS.md`, `docs/linuxSetup.md`)**:
   - Replaced the Linux HTTP stub (`platform/linux/linuxHttpClient.cpp`) with a full `libcurl` HTTPS adapter (`postJson` and in-RAM `curl_mime` `postMultipart`), enabling end-to-end Mistral transcription (`voxtral-mini-transcribe-3-0`) and revision (`mistral-small-2603`) in both `mesharet-cli` and `mesharet` on Linux.
   - Added compositor-independent kernel input engine (`platform/linux/linuxInputProxy.{hpp,cpp}`) using `evdev` + `/dev/uinput`: Stage 0 never grabs keyboards; Stage 1 waits for held keys to release before acquiring `EVIOCGRAB`, transparently forwards all unswallowed events to a virtual keyboard, swallows active control keys (`Space`, `Enter`/Numpad `Enter`, `Shift+Enter`, `Tab`, `Backspace`, Arrows, `Esc`) and reserved `Left Alt + A..Z` mode chords (preserving `Right Alt` / `AltGr`, `Alt+Tab`, `Alt+F4`), passively observes mouse clicks without grabbing pointers, and injects `Ctrl+V` (or `Ctrl+Shift+V` for Linux terminals) + follow-up keys.
