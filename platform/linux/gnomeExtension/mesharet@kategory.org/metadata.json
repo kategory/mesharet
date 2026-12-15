@@ -1,0 +1,13 @@
+{
+    "uuid": "mesharet@kategory.org",
+    "name": "Mesharet Dictation Bridge",
+    "description": "Native top-bar indicator, non-focus-stealing Mini-HUD, Wayland clipboard bridge, and window-focus tracking for Mesharet.",
+    "shell-version": [
+        "46",
+        "47",
+        "48",
+        "49"
+    ],
+    "settings-schema": "org.gnome.shell.extensions.mesharet",
+    "version": 1
+}

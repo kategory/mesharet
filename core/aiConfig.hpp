@@ -17,6 +17,8 @@ struct ModelDefaults {
     std::string apiBaseUrl{"https://api.mistral.ai"};
     std::string revisionReasoningEffort{"none"};
     int requestTimeoutMs{45000};
+    int maxTransientRetries{2};
+    int transientRetryDelayMs{350};
 };
 
 struct ModeProfile {

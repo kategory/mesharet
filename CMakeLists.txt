@@ -138,14 +138,28 @@ if(WIN32)
     )
     target_link_libraries(mesharetPlatform PRIVATE user32 gdi32 shell32 dwmapi winhttp ole32)
 elseif(UNIX)
+    find_package(CURL REQUIRED)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+
     target_sources(mesharetPlatform PRIVATE
+        platform/linux/linuxDbusBridge.hpp
+        platform/linux/linuxDbusBridge.cpp
         platform/linux/linuxDesktopApp.hpp
         platform/linux/linuxDesktopApp.cpp
         platform/linux/linuxHttpClient.cpp
+        platform/linux/linuxInputProxy.hpp
+        platform/linux/linuxInputProxy.cpp
         platform/linux/linuxNotifier.hpp
         platform/linux/linuxNotifier.cpp
     )
-    target_link_libraries(mesharetPlatform PRIVATE pthread dl m)
+    target_link_libraries(mesharetPlatform PRIVATE
+        CURL::libcurl
+        PkgConfig::SYSTEMD
+        pthread
+        dl
+        m
+    )
 else()
     message(FATAL_ERROR "Unsupported operating system.")
 endif()

@@ -1,0 +1,131 @@
+/* Kategory CI Palette (AGENTS.md Section 5.2) */
+
+.mesharet-panel-box {
+    spacing: 5px;
+}
+
+.mesharet-panel-icon {
+    icon-size: 16px;
+}
+
+.mesharet-panel-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 99px;
+}
+
+.mesharet-panel-dot-listening {
+    background-color: #00EA00;
+}
+
+.mesharet-panel-dot-speech {
+    background-color: #FF7E00;
+}
+
+.mesharet-panel-dot-processing {
+    background-color: #1976E1;
+}
+
+.mesharet-panel-dot-offline {
+    background-color: #9A9999;
+}
+
+.mesharet-hud {
+    background-color: #575656;
+    border: 1.5px solid #9A9999;
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-width: 496px;
+    max-width: 540px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.mesharet-hud-processing {
+    border-color: #1976E1;
+}
+
+.mesharet-hud-alert {
+    border-color: #FF7E00;
+}
+
+.mesharet-hud-top-row {
+    spacing: 8px;
+    margin-bottom: 4px;
+}
+
+.mesharet-hud-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 99px;
+}
+
+.mesharet-dot-listening {
+    background-color: #00EA00;
+}
+
+.mesharet-dot-speech {
+    background-color: #E30613;
+}
+
+.mesharet-dot-processing {
+    background-color: #1976E1;
+}
+
+.mesharet-dot-alert {
+    background-color: #FF7E00;
+}
+
+.mesharet-hud-title {
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mesharet-hud-status {
+    color: #DDDDDD;
+    font-size: 12px;
+}
+
+.mesharet-hud-pills {
+    spacing: 6px;
+}
+
+.mesharet-pill {
+    border-radius: 6px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.mesharet-pill-speech-idle {
+    background-color: #9A9999;
+    color: #FFFFFF;
+}
+
+.mesharet-pill-speech-ready {
+    background-color: #FF7E00;
+    color: #000000;
+}
+
+.mesharet-pill-speech-processing {
+    background-color: #1976E1;
+    color: #FFFFFF;
+}
+
+.mesharet-pill-mode {
+    background-color: #1976E1;
+    color: #FFFFFF;
+}
+
+.mesharet-pill-mode:hover {
+    background-color: #1565C0;
+}
+
+.mesharet-pill-stop {
+    background-color: #BCBBBB;
+    color: #000000;
+}
+
+.mesharet-pill-stop:hover {
+    background-color: #9A9999;
+}

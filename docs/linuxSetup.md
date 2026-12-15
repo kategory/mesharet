@@ -1,6 +1,6 @@
 # Linux & WSL2 Setup Quick Reference
 
-Concise, bullet-point guide for setting up and using **mesharet** on **Debian 13 ("trixie")** — either natively or via **WSL2** on Windows 11.
+Concise guide for setting up, building, and running **mesharet** (both `mesharet` Wayland/GNOME desktop app and `mesharet-cli`) on **Debian 13 ("trixie")** — natively on GNOME Wayland or via **WSL2** on Windows 11.
 
 ---
 
@@ -8,39 +8,23 @@ Concise, bullet-point guide for setting up and using **mesharet** on **Debian 13
 
 ```bash
 sudo apt update
-sudo apt install -y g++ cmake ninja-build git zenity at-spi2-core clang-format clang-tidy
+sudo apt install -y \
+    g++ cmake ninja-build git pkg-config \
+    libcurl4-openssl-dev libsystemd-dev libglib2.0-bin \
+    zenity at-spi2-core clang-format clang-tidy
 ```
 
 * **`g++`** — GCC 14+ (required for C++23 `<print>` and `<expected>`).
-* **`cmake` & `ninja-build`** — Build system and generator used by `CMakePresets.json`.
-* **`zenity`** — Graphical dialog utility for Linux GUI notifications (GTK 4 / Wayland & X11).
-* **`at-spi2-core`** — Provides the GTK 4 accessibility D-Bus service (`org.a11y.Bus`) so `zenity` runs cleanly without `Gtk-WARNING: Unable to acquire the address of the accessibility bus` messages.
+* **`cmake`, `ninja-build`, `pkg-config`** — Build system and generator used by `CMakePresets.json`.
+* **`libcurl4-openssl-dev`** — HTTPS client (`platform/linux/linuxHttpClient.cpp`) for Mistral STT & LLM API calls in both `mesharet` and `mesharet-cli`.
+* **`libsystemd-dev`** — `sd-bus` Session D-Bus integration (`org.kategory.Mesharet`) between the C++ daemon and desktop shell bridges.
+* **`libglib2.0-bin`** — Provides `glib-compile-schemas` for compiling the GNOME Shell extension GSettings schema.
+* **`zenity` & `at-spi2-core`** — Fallback graphical dialogs (`LinuxNotifier`).
 * **`clang-format` & `clang-tidy`** — Code formatting and static analysis tools.
 
 ---
 
-## 2. WSL2 Quick Start (Windows 11)
-
-* **Enter Debian from PowerShell / Command Prompt:**
-  ```powershell
-  wsl -d Debian
-  ```
-* **Navigate to your Windows repository:**
-  WSL mounts Windows drives under `/mnt/<drive>/` (for example, `C:\<your-path>\mesharet` becomes `/mnt/c/<your-path>/mesharet`):
-  ```bash
-  cd /mnt/c/<your-path>/mesharet
-  ```
-* **Configure `KATEGORY_TEMPORARY` on native Linux storage (recommended):**
-  Building on the Linux ext4 filesystem is much faster than building under `/mnt/c/` and keeps the repository completely free of build artifacts. Add this line to `~/.bashrc`:
-  ```bash
-  export KATEGORY_TEMPORARY="$HOME/temporary/kategory"
-  ```
-  Then reload your shell (`source ~/.bashrc`) and create the base folder (`mkdir -p "$KATEGORY_TEMPORARY"`).
-* **WSLg Graphics:** Windows 11 automatically bridges both Wayland (`WAYLAND_DISPLAY`) and X11 (`DISPLAY`) onto your Windows desktop — no separate Linux window manager or GNOME installation is needed to test GUI dialogs.
-
----
-
-## 3. Configure, Build & Test
+## 2. Configure, Build & Test
 
 Use the `linux` preset when `KATEGORY_TEMPORARY` is set (or `linuxLocal` if it is not set; append `Release` for optimized builds, e.g., `linuxRelease`):
 
@@ -52,29 +36,102 @@ ctest --preset linux
 
 ---
 
-## 4. Run All Three Modes
+## 3. One-Time Setup for Debian GNOME Wayland Desktop (`mesharet`)
 
-Assuming the `linux` preset (adjust the path to `./build/linuxLocal/...` if using `linuxLocal`):
+Because Wayland intentionally blocks unprivileged applications from intercepting/injecting global keystrokes or positioning non-focus-stealing HUD windows, **mesharet** uses:
+1. A **compositor-independent C++23 daemon** (`evdev` + `/dev/uinput` Stage-1 pass-through proxy) running as your **normal user** (not root).
+2. A **thin GNOME Shell extension** (`mesharet@kategory.org`) providing the top-bar Kategory icon, non-focus-stealing draggable Mini-HUD, background Wayland clipboard, `<Ctrl><Shift>H` shortcut, and window-focus tracking.
 
-* **Graphical mode (X11 / Wayland / WSLg):**
-  ```bash
-  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet"
-  ```
-* **Headless / terminal fallback** *(unsets display variables to simulate a server without graphics)*:
-  ```bash
-  env -u DISPLAY -u WAYLAND_DISPLAY "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet"
-  ```
-* **CLI entry point:**
-  ```bash
-  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli"
-  ```
+### Step 3.1: Grant `/dev/uinput` & `input` Group Permissions (One-Time Root Step)
+
+```bash
+sudo ./scripts/setupLinuxPermissions.sh
+```
+
+This script:
+* Installs `/etc/udev/rules.d/99-mesharet-uinput.rules` (`KERNEL=="uinput", MODE="0660", GROUP="input"`).
+* Loads the `uinput` kernel module and configures `/etc/modules-load.d/mesharet-uinput.conf`.
+* Adds your desktop user to the `input` group so `mesharet` can run without `sudo`.
+
+### Step 3.2: Install the GNOME Shell Extension (Normal User, No `sudo`)
+
+```bash
+./scripts/installGnomeExtension.sh
+```
+
+### Step 3.3: Log Out & Log Back In Once, Then Enable the Extension
+
+On GNOME Wayland, logging out and back in applies both the new `input` group membership and lets GNOME Shell discover the newly installed extension:
+
+```bash
+# Verify input permissions after re-login:
+id | grep input
+ls -l /dev/uinput
+
+# Enable the Mesharet GNOME Shell bridge:
+gnome-extensions enable mesharet@kategory.org
+```
 
 ---
 
-## 5. Static Analysis (Optional)
+## 4. Run `mesharet` and `mesharet-cli`
+
+Export your Mistral API key (for example in `~/.bashrc` or your session environment):
+
+```bash
+export MISTRAL_API_KEY="<your-mistral-api-key>"
+```
+
+Assuming the `linux` preset (adjust the path to `./build/linuxLocal/...` if using `linuxLocal`):
+
+* **GNOME Wayland desktop mode** *(starts the tray daemon; press `Ctrl+Shift+H` to toggle listening)*:
+  ```bash
+  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet"
+  ```
+* **CLI mode** *(works standalone without GNOME or root permissions)*:
+  ```bash
+  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli" --models
+  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli" --record --mode proofread
+  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli" --test-llm "hallo welt das ist ein test"
+  ```
+* **Headless / terminal fallback** *(unsets display variables to verify headless fallback)*:
+  ```bash
+  env -u DISPLAY -u WAYLAND_DISPLAY "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet"
+  ```
+
+### Stage-1 Controls on Linux Wayland GNOME (Identical to Windows)
+
+* **`Ctrl + Shift + H`** — Toggle between Stage 0 (Idle) and Stage 1 (Active Listening).
+* **`hasSpeech == false`** — All keys (`Space`, `Enter`, `Tab`, `Backspace`, Arrows, normal typing) pass straight through 1:1.
+* **`hasSpeech == true`** — `Space` (insert + trailing space), `Enter` / Numpad `Enter` (insert + Enter), `Shift + Enter` (insert + Shift+Enter), `Tab` (insert + Tab), `↑ ↓ ← →` (insert + Arrow), `Backspace` (discard buffered speech).
+* **`Left Alt + R / P / C / E / T`** — Switch dictation mode on the fly (`Left Alt + A..Z` reserved; `Right Alt` / `AltGr`, `Alt+Tab`, and `Alt+F4` pass through untouched).
+* **`Esc`** — Always exits Stage 1 back to Stage 0.
+
+---
+
+## 5. WSL2 Quick Start (Windows 11)
+
+* **Enter Debian from PowerShell / Command Prompt:**
+  ```powershell
+  wsl -d Debian
+  ```
+* **Navigate to your Windows repository:**
+  ```bash
+  cd /mnt/c/<your-path>/mesharet
+  ```
+* **Configure `KATEGORY_TEMPORARY` on native Linux storage (recommended):**
+  Add to `~/.bashrc`:
+  ```bash
+  export KATEGORY_TEMPORARY="$HOME/temporary/kategory"
+  ```
+  Then reload (`source ~/.bashrc`) and create the folder (`mkdir -p "$KATEGORY_TEMPORARY"`).
+
+---
+
+## 6. Static Analysis (Optional)
 
 Run `clang-tidy` against the Linux build's `compile_commands.json`:
 
 ```bash
-clang-tidy -p "$KATEGORY_TEMPORARY/mesharet/build/linux" --warnings-as-errors='*' platform/linux/linuxNotifier.cpp
+clang-tidy -p "$KATEGORY_TEMPORARY/mesharet/build/linux" --warnings-as-errors='*' platform/linux/linuxDesktopApp.cpp
 ```

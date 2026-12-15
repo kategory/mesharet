@@ -12,6 +12,9 @@ struct VadConfig {
     std::uint32_t sampleRateHz{16000};
     std::size_t preRollMs{450};
     float speechStartRmsThreshold{0.015f};
+    bool adaptiveNoiseFloor{true};
+    float noiseFloorMultiplier{2.0f};
+    float maxInitialNoiseFloorSeed{0.06f};
     std::size_t minSpeechDurationMs{40};
     std::size_t typingGateMs{300};
     std::size_t maxUtteranceSeconds{180};
@@ -49,6 +52,8 @@ private:
     std::size_t consecutiveActiveSamples{0};
     std::uint64_t typingGateUntilMs{0};
     bool speechActive{false};
+    bool hasNoiseFloorEstimate{false};
+    float noiseFloorRms{0.0f};
     float latestRms{0.0f};
 
     void appendToPreRollLocked(std::span<const std::int16_t> samples);

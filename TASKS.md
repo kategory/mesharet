@@ -53,6 +53,8 @@ Before touching audio or HTTP, solve the **hardest desktop-integration problem**
 - [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
 - [ ] Allow static language sele selection
 - [ ] In case of usage with space, handle the conundrum to distinguish between a manual insertion after a sentence or inside a sentence. So, for example, can we, how do we correctly place full stops or do uppercase writing at the beginning of the next sentence in case of these mixed manual/automatic modes?
+- [ ] Command line prompt: create valid bash/linux commands only
+- [ ] bash extension
 
 
 ### Ideas
@@ -62,7 +64,7 @@ Before touching audio or HTTP, solve the **hardest desktop-integration problem**
 - [ ] Define C++/CMake release packaging workflow (`dist/` deliverables)
 - [ ] Use (configurable) context bias for transcribe
 - [ ] Use (configurable) prompt amendments for editorial LLM
-- [ ] 
+- [ ] Make the threshold for detecting silence as opposed to speech configurable
 - [ ] 
 - [ ] 
 - [ ] Modes:

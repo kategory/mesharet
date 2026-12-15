@@ -114,3 +114,50 @@ Moving from Milestone 2's simulated-speech prototype to live end-to-end dictatio
 1. Centralize model identifiers, API base URL, `reasoning_effort`, and mode prompts in `core/aiConfig.{hpp,cpp}` (future foundation for per-mode overrides in `%APPDATA%\mesharet\config.json` and ad-hoc spoken session prompts).
 2. Capture 16 kHz mono 16-bit PCM audio strictly in RAM via `miniaudio` (`platform/miniaudioCapture.*`) feeding `core/vadAudioBuffer.*` (450 ms pre-roll ring buffer, RMS VAD, 300 ms typing-click suppression gate) and encode RIFF/WAVE in RAM via `core/wavEncoder.*`.
 3. Execute Mistral HTTPS calls on a dedicated FIFO background worker thread (`platform/windows/windowsDesktopApp.cpp`) using `WinHTTP` (`platform/windows/windowsHttpClient.*`). Completed results check a monotonic target generation counter and current foreground window before injecting—automatically routing stale or interrupted utterances to the clipboard instead of typing into the wrong window.
+
+---
+
+## ADR-007: Linux Wayland GNOME Architecture (`evdev`/`uinput` + `sd-bus` Daemon + Thin GNOME Shell Extension + `libcurl`)
+
+* **Date:** 2026-12-14
+* **Status:** Accepted
+
+### Context
+Delivering full Behavioral Isomorphism (ADR-005) on **Debian 13 + GNOME 48 (Mutter Wayland)** requires five capabilities that Wayland deliberately restricts for unprivileged client windows:
+1. Stage-1 conditional key interception (`Space`, `Enter`, `Shift+Enter`, `Tab`, `Backspace`, `Arrows`, `Esc`, and reserved `Left Alt + A..Z`) only when `hasSpeech == true`, while passing everything else through 1:1 with zero latency and zero interception in Stage 0.
+2. Layout-independent UTF-8 text injection into every application (LibreOffice Calc, browsers, email, terminals) without losing focus.
+3. A top-bar tray icon and a non-focus-stealing, always-on-top, freely draggable Mini-HUD.
+4. Background Wayland clipboard read/write/restore without focus theft.
+5. Active-window focus-change detection for the same-window click vs. cross-window switch safety net.
+
+Inspection of Mutter 48 on Debian 13 confirms it exposes neither `zwlr_layer_shell_v1`, `zwlr_data_control_manager_v1` / `ext_data_control_manager_v1`, `zwp_virtual_keyboard_v1`, nor a built-in `org.kde.StatusNotifierWatcher`.
+
+### Alternatives Considered
+1. **Standalone GTK4 + AppIndicator + `wl-clipboard` (No GNOME Extension):** Cannot position a HUD or keep it always-on-top/non-focus-stealing on GNOME Wayland, cannot detect window switches, requires third-party AppIndicator extensions, and `wl-copy` flashes/steals focus on Mutter.
+2. **Separate root `systemd` helper service for `evdev`/`uinput`:** Provides tighter user/input isolation, at the cost of extra IPC, packaging, and service lifecycle complexity for the initial desktop milestone.
+3. **Compositor-independent C++23 daemon (`evdev`/`uinput` + `libcurl` + `sd-bus`) + thin GNOME 48 Shell Extension + one-time `udev`/`input` group permissions (Chosen):**
+   * The C++23 `mesharet` daemon runs as the normal desktop user (preserving PipeWire/PulseAudio microphone access, Session D-Bus, and `~/.config/mesharet/`), requiring only a one-time root setup (`scripts/setupLinuxPermissions.sh`: udev rule for `/dev/uinput` + adding the user to the `input` group).
+   * `LinuxInputProxy` (`evdev` + `/dev/uinput`) is 100% compositor-independent: zero keyboard grabbing in Stage 0; Stage-1-only `EVIOCGRAB` after waiting for currently held keys to release (preventing stuck modifiers in libinput), transparent forwarding to a virtual keyboard, passive non-grabbed mouse-click observation, and `Ctrl+V` / `Ctrl+Shift+V` (for terminals) + follow-up key injection.
+   * `LinuxDbusBridge` (`sd-bus` / `libsystemd`) exports `org.kategory.Mesharet` on the Session D-Bus with single-instance enforcement and a clean ShellBridge callback contract so future KDE Plasma, Sway, or Hyprland UI bridges can plug into the exact same C++ daemon without changing `core/` or `LinuxInputProxy`.
+   * The thin GNOME 48 Shell extension (`platform/linux/gnomeExtension/mesharet@kategory.org/`) provides the native top-bar Kategory indicator, non-focus-stealing draggable Kategory-styled Mini-HUD on `Main.layoutManager.uiGroup`, focus-free Wayland clipboard via `St.Clipboard`, `<Control><Shift>h` global shortcut, and `notify::focus-window` focus-change notifications.
+   * `LinuxCurlHttpClient` (`libcurl`) implements `core::IHttpClient` for both `mesharet` and `mesharet-cli`.
+
+### Decision
+Adopt the split compositor-independent C++23 daemon (`evdev`/`uinput` + `sd-bus` + `libcurl`) paired with the thin GNOME 48 Shell extension and one-time `udev` + `input` group setup script.
+
+---
+
+## ADR-008: Future Platform Roadmap – Android Keyboard Extension (IME) & Linux Terminal-Only Bash Extension
+
+* **Date:** 2026-12-14
+* **Status:** Accepted (Architectural Guideline)
+
+### Context
+Beyond Windows 11 and Linux Wayland Desktop (GNOME), Mesharet is planned to expand to two additional environments:
+1. **Android (Keyboard Extension / IME):** Running Mesharet as an Android `InputMethodService` keyboard extension so the same voice-first dictation, VAD buffering, Mistral transcription/revision modes, and deterministic spacing work across mobile apps.
+2. **Linux Terminal-Only / Headless Hosts (Bash Extension):** Providing a shell integration (Readline/Bash extension, later Zsh) for machines without GNOME or any graphical desktop, building on `mesharet-cli`.
+
+### Decision
+Keep `mesharetCore` (`core/`) strictly pure C++23 with **zero** dependencies on Win32, X11, Wayland, D-Bus, GTK, or desktop window handles, and keep all network (`IHttpClient`), audio (`IAudioCapture`), and text-delivery mechanisms behind clean interfaces in `core/` / `platform/`:
+1. **Android NDK readiness:** `core/` (`InteractionController`, `VadAudioBuffer`, `WavEncoder`, `MistralClient`, `PipelineConfig`) must remain directly compilable via Android NDK / JNI so a future `platform/android/` adapter can bridge Android `AudioRecord`/Oboe, `HttpURLConnection`/OkHttp (or `IHttpClient`), and `InputConnection.commitText()` without duplicating dictation logic.
+2. **Bash/CLI readiness:** `mesharet-cli` already runs independently of GNOME/Wayland (using `mesharetCore`, `miniaudio`, and `libcurl`) so the deferred Bash extension can build cleanly on top of it later without requiring desktop dependencies.

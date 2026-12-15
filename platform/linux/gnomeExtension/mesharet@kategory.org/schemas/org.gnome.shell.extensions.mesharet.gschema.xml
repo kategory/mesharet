@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="mesharet">
+    <schema id="org.gnome.shell.extensions.mesharet" path="/org/gnome/shell/extensions/mesharet/">
+        <key name="toggle-listening" type="as">
+            <default><![CDATA[['<Control><Shift>h']]]></default>
+            <summary>Toggle Mesharet listening mode</summary>
+            <description>Global keyboard shortcut to switch Mesharet between Stage 0 (Idle) and Stage 1 (Active Listening).</description>
+        </key>
+    </schema>
+</schemalist>

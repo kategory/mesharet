@@ -1,11 +1,11 @@
 #include "core/mistralClient.hpp"
 
-#include <nlohmann/json.hpp>
-
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <nlohmann/json.hpp>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -15,8 +15,7 @@ namespace {
 
 [[nodiscard]] std::string trimWhitespace(std::string_view text) {
     std::size_t start = 0;
-    while (start < text.size() &&
-           std::isspace(static_cast<unsigned char>(text[start])) != 0) {
+    while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start])) != 0) {
         ++start;
     }
 
@@ -26,6 +25,36 @@ namespace {
     }
 
     return std::string{text.substr(start, end - start)};
+}
+
+[[nodiscard]] bool isTransientHttpStatus(int statusCode) noexcept {
+    return statusCode == 429 || statusCode == 500 || statusCode == 502 || statusCode == 503 ||
+           statusCode == 504;
+}
+
+template <typename RequestFn>
+[[nodiscard]] std::expected<HttpResponse, std::string>
+executeWithTransientRetry(RequestFn&& requestFn, int maxRetries, int baseDelayMs) {
+    const int attempts = std::max(0, maxRetries) + 1;
+    std::expected<HttpResponse, std::string> lastResponse =
+        std::unexpected(std::string{"HTTP request was not executed."});
+
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        lastResponse = requestFn();
+        const bool shouldRetry =
+            (attempt + 1 < attempts) &&
+            (lastResponse.has_value() && isTransientHttpStatus(lastResponse->statusCode));
+        if (!shouldRetry) {
+            return lastResponse;
+        }
+
+        if (baseDelayMs > 0) {
+            const int delayMs = baseDelayMs * (attempt + 1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+        }
+    }
+
+    return lastResponse;
 }
 
 [[nodiscard]] std::string formatApiError(int statusCode, std::string_view body) {
@@ -135,9 +164,14 @@ MistralClient::transcribeAudioWav(std::span<const std::byte> wavBytes, const Mod
         fields.push_back(MultipartField{.name = "context_bias", .value = std::move(joinedBias)});
     }
 
-    const auto response = client.postMultipart(
-        endpointUrl("/v1/audio/transcriptions"), mistralApiKey, fields, "file", "dictation.wav",
-        "audio/wav", wavBytes, pipelineConfig.models.requestTimeoutMs);
+    const std::string url = endpointUrl("/v1/audio/transcriptions");
+    const auto response = executeWithTransientRetry(
+        [&]() {
+            return client.postMultipart(url, mistralApiKey, fields, "file", "dictation.wav",
+                                        "audio/wav", wavBytes,
+                                        pipelineConfig.models.requestTimeoutMs);
+        },
+        pipelineConfig.models.maxTransientRetries, pipelineConfig.models.transientRetryDelayMs);
     if (!response) {
         return std::unexpected(response.error());
     }
@@ -172,18 +206,23 @@ MistralClient::reviseTranscript(std::string_view rawTranscript, const ModeProfil
 
     nlohmann::json payload = {
         {"model", profile.revisionModel},
-        {"messages",
-         nlohmann::json::array({
-             {{"role", "system"}, {"content", systemPrompt}},
-             {{"role", "user"}, {"content", userMessage}},
-         })},
+        {"messages", nlohmann::json::array({
+                         {{"role", "system"}, {"content", systemPrompt}},
+                         {{"role", "user"}, {"content", userMessage}},
+                     })},
     };
     if (!profile.reasoningEffort.empty()) {
         payload["reasoning_effort"] = profile.reasoningEffort;
     }
 
-    const auto response = client.postJson(endpointUrl("/v1/chat/completions"), mistralApiKey,
-                                          payload.dump(), pipelineConfig.models.requestTimeoutMs);
+    const std::string url = endpointUrl("/v1/chat/completions");
+    const std::string jsonBody = payload.dump();
+    const auto response = executeWithTransientRetry(
+        [&]() {
+            return client.postJson(url, mistralApiKey, jsonBody,
+                                   pipelineConfig.models.requestTimeoutMs);
+        },
+        pipelineConfig.models.maxTransientRetries, pipelineConfig.models.transientRetryDelayMs);
     if (!response) {
         return std::unexpected(response.error());
     }
@@ -205,8 +244,7 @@ MistralClient::processUtterance(std::span<const std::byte> wavBytes, DictationMo
     const ModeProfile profile = pipelineConfig.profileFor(mode);
 
     const auto sttStart = std::chrono::steady_clock::now();
-    const auto transcript =
-        transcribeAudioWav(wavBytes, profile, pipelineConfig.contextBiasTerms);
+    const auto transcript = transcribeAudioWav(wavBytes, profile, pipelineConfig.contextBiasTerms);
     const auto sttEnd = std::chrono::steady_clock::now();
     if (!transcript) {
         return std::unexpected(transcript.error());

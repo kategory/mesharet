@@ -64,12 +64,13 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
 * **Compilers:**
   * **Windows:** MSVC (Visual Studio 2022 17.7+ / Build Tools) with `/utf-8`.
   * **Linux / WSL:** GCC >= 14 (`g++`); Debian 13+ toolchain & WSL2 quick reference (including `zenity` and `at-spi2-core` for clean GTK 4 dialogs) is documented in `docs/linuxSetup.md`.
-* **Layered Architecture:**
-  * `core/` (`mesharetCore` static library): 100% platform-independent C++23 (`std::expected`, `std::println`).
-  * `platform/`: OS-specific adapters behind C++23 interfaces (`platform/windows/`, `platform/linux/`).
-  * `src/`: Two entry points sharing `mesharetCore`:
-    * `mesharet` — GUI entry point (`/SUBSYSTEM:WINDOWS` on Windows; graphical dialog with headless `stdout` fallback on Linux).
-    * `mesharet-cli` — Console entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux).
+* **Layered Architecture & Target Platforms:**
+  * `core/` (`mesharetCore` static library): 100% platform-independent C++23 (`std::expected`, `std::println`) with zero desktop/OS/UI assumptions — designed to be shared directly across **Windows 11**, **Linux Desktop (Wayland/GNOME, extensible to other compositors)**, **Linux CLI / future Bash extension (terminal-only hosts)**, and a **planned Android port (keyboard extension / `InputMethodService` via Android NDK)**. All future architectural decisions in `core/` must preserve Android NDK portability.
+  * `platform/`: OS-specific adapters behind C++23 interfaces (`platform/windows/`, `platform/linux/`, future `platform/android/`).
+    * **Linux Wayland GNOME:** Compositor-independent `evdev` + `/dev/uinput` Stage-1 pass-through proxy, `libcurl` HTTPS client, and `sd-bus` Session D-Bus service (`org.kategory.Mesharet`), paired with a thin GNOME Shell extension (`platform/linux/gnomeExtension/mesharet@kategory.org/`) for the top-bar tray icon, non-focus-stealing Mini-HUD, Wayland clipboard, and focus-change tracking.
+  * `src/`: Two desktop/CLI entry points sharing `mesharetCore`:
+    * `mesharet` — GUI/background daemon entry point (`/SUBSYSTEM:WINDOWS` on Windows; Wayland/GNOME Session D-Bus daemon with headless `stdout` fallback on Linux).
+    * `mesharet-cli` — Console entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux; foundation for the future Bash/terminal-only extension).
 * **Testing:** **CTest** is the standard test runner (`tests/`). Every core module must be covered by automated unit tests runnable via `ctest --preset <preset>`.
 
 ---

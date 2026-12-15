@@ -10,11 +10,11 @@ A lean, fast-starting, cross-platform dictation and text-processing tool written
 
 ## Architecture Overview
 
-- **`core/` (`mesharetCore` static library):** 100% platform-independent C++23 business logic.
-- **`platform/`:** Minimal OS-specific adapters behind C++23 interfaces (`INotifier`), separated into `platform/windows/` and `platform/linux/`.
+- **`core/` (`mesharetCore` static library):** 100% platform-independent C++23 business logic (shared across Windows, Linux Desktop, Linux CLI, and future Android NDK / Bash extensions).
+- **`platform/`:** Minimal OS-specific adapters behind C++23 interfaces, separated into `platform/windows/` and `platform/linux/` (including `platform/linux/gnomeExtension/mesharet@kategory.org/` for GNOME Wayland).
 - **Two Entry Points:**
-  - **`mesharet`:** Graphical entry point (Win32 `/SUBSYSTEM:WINDOWS` on Windows; GUI dialog via `zenity`/`kdialog`/`xmessage` with automatic `stdout` fallback on Linux/WSL).
-  - **`mesharet-cli`:** Pure command-line entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux/WSL) for scripts, pipes, and headless environments.
+  - **`mesharet`:** Graphical/background dictation entry point (Win32 `/SUBSYSTEM:WINDOWS` on Windows; Wayland/GNOME Session D-Bus daemon with `evdev`/`uinput` Stage-1 proxy and headless `stdout` fallback on Linux).
+  - **`mesharet-cli`:** Pure command-line entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux/WSL) for recording, transcribing, LLM testing, scripts, and headless environments.
 
 ---
 
@@ -59,7 +59,7 @@ Run the executables (adjust path if using `windowsLocal`):
 
 ### Linux / WSL (GCC 14+ + Ninja)
 
-For a concise step-by-step Debian 13 / WSL2 setup and quick reference (required packages including `zenity` and `at-spi2-core`, `/mnt/c/` paths, and all three run modes), see [docs/linuxSetup.md](docs/linuxSetup.md).
+For a concise step-by-step Debian 13 GNOME Wayland & WSL2 setup guide (required packages including `pkg-config`, `libcurl4-openssl-dev`, `libsystemd-dev`, `libglib2.0-bin`, `zenity`, `at-spi2-core`, one-time `/dev/uinput` + `input` group permissions, and GNOME Shell extension installation), see [docs/linuxSetup.md](docs/linuxSetup.md).
 
 ```bash
 # With KATEGORY_TEMPORARY set:

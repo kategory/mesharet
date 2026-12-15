@@ -32,6 +32,7 @@ class MockHttpClient final : public mesharet::core::IHttpClient {
 public:
     int multipartCalls{0};
     int jsonCalls{0};
+    int transientMultipartFailuresRemaining{0};
     std::string lastMultipartUrl;
     std::string lastJsonUrl;
     std::string lastJsonBody;
@@ -56,6 +57,11 @@ public:
                   int /*timeoutMs*/) override {
         ++multipartCalls;
         lastMultipartUrl = std::string{url};
+        if (transientMultipartFailuresRemaining > 0) {
+            --transientMultipartFailuresRemaining;
+            return mesharet::core::HttpResponse{
+                502, R"({"message":"authentication service unreachable"})"};
+        }
         return nextMultipartResponse;
     }
 };
@@ -179,7 +185,35 @@ public:
         return false;
     }
     vad.discardUtterance();
-    return expect(!vad.hasSpeech(), "discardUtterance must clear hasSpeech");
+    if (!expect(!vad.hasSpeech(), "discardUtterance must clear hasSpeech")) {
+        return false;
+    }
+
+    // Adaptive noise-floor path: steady ambient fan noise (~0.044 RMS) must stay gray,
+    // while genuine speech (~0.15 RMS) must trigger hasSpeech.
+    mesharet::core::VadAudioBuffer noisyEnvVad(mesharet::core::VadConfig{
+        .sampleRateHz = 16000,
+        .preRollMs = 100,
+        .speechStartRmsThreshold = 0.015f,
+        .adaptiveNoiseFloor = true,
+        .noiseFloorMultiplier = 2.0f,
+        .maxInitialNoiseFloorSeed = 0.06f,
+        .minSpeechDurationMs = 40,
+        .typingGateMs = 300,
+        .maxUtteranceSeconds = 10,
+    });
+    std::vector<std::int16_t> ambientNoiseChunk(320, 1440); // ~0.044 RMS
+    for (int step = 0; step < 5; ++step) {
+        if (!expect(!noisyEnvVad.pushSamples(ambientNoiseChunk, 3000U + (step * 20U)) &&
+                        !noisyEnvVad.hasSpeech(),
+                    "steady ambient noise must not falsely trigger hasSpeech")) {
+            return false;
+        }
+    }
+    std::vector<std::int16_t> speechChunk(320, 5200); // ~0.159 RMS
+    (void)noisyEnvVad.pushSamples(speechChunk, 3200);
+    return expect(noisyEnvVad.pushSamples(speechChunk, 3220) && noisyEnvVad.hasSpeech(),
+                  "speech clearly above ambient noise floor must trigger hasSpeech");
 }
 
 [[nodiscard]] bool testMistralClientWithMockHttp() {
@@ -190,7 +224,8 @@ public:
     const auto wav = mesharet::core::encodePcm16ToWav(pcm);
 
     // Raw mode: calls STT only.
-    const auto rawResult = client.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
+    const auto rawResult =
+        client.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
     if (!expect(rawResult.has_value() && !rawResult->usedRevisionLlm &&
                     rawResult->finalText == "hallo welt" && mockHttp.multipartCalls == 1 &&
                     mockHttp.jsonCalls == 0,
@@ -210,12 +245,24 @@ public:
         return false;
     }
 
+    // Transient HTTP 502 retry recovery
+    mesharet::core::PipelineConfig fastRetryConfig;
+    fastRetryConfig.models.maxTransientRetries = 2;
+    fastRetryConfig.models.transientRetryDelayMs = 0;
+    mesharet::core::MistralClient retryClient(mockHttp, "test-api-key", fastRetryConfig);
+    mockHttp.transientMultipartFailuresRemaining = 1;
+    const auto recovered =
+        retryClient.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
+    if (!expect(recovered.has_value() && recovered->finalText == "hallo welt",
+                "transient HTTP 502 must be retried and succeed")) {
+        return false;
+    }
+
     // Error propagation
     mockHttp.nextMultipartResponse = {401, R"({"message":"Unauthorized"})"};
     const auto errResult =
         client.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
-    return expect(!errResult.has_value() &&
-                      errResult.error().find("HTTP 401") != std::string::npos,
+    return expect(!errResult.has_value() && errResult.error().find("HTTP 401") != std::string::npos,
                   "HTTP 4xx must return descriptive error");
 }
 

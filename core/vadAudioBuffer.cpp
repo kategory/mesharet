@@ -22,14 +22,13 @@ namespace {
 
 } // namespace
 
-VadAudioBuffer::VadAudioBuffer(VadConfig config) : vadConfig(config) {
-    preRollCapacitySamples =
-        std::max<std::size_t>(1, (static_cast<std::size_t>(vadConfig.sampleRateHz) *
-                                  vadConfig.preRollMs) /
-                                     1000U);
+VadAudioBuffer::VadAudioBuffer(VadConfig config)
+    : vadConfig(config) {
+    preRollCapacitySamples = std::max<std::size_t>(
+        1, (static_cast<std::size_t>(vadConfig.sampleRateHz) * vadConfig.preRollMs) / 1000U);
     minSpeechSamples = std::max<std::size_t>(
-        1, (static_cast<std::size_t>(vadConfig.sampleRateHz) * vadConfig.minSpeechDurationMs) /
-               1000U);
+        1,
+        (static_cast<std::size_t>(vadConfig.sampleRateHz) * vadConfig.minSpeechDurationMs) / 1000U);
     maxUtteranceSamples = static_cast<std::size_t>(vadConfig.sampleRateHz) *
                           std::max<std::size_t>(1, vadConfig.maxUtteranceSeconds);
     preRollRing.resize(preRollCapacitySamples, 0);
@@ -42,6 +41,8 @@ void VadAudioBuffer::reset() {
     consecutiveActiveSamples = 0;
     typingGateUntilMs = 0;
     speechActive = false;
+    hasNoiseFloorEstimate = false;
+    noiseFloorRms = 0.0f;
     latestRms = 0.0f;
 }
 
@@ -72,10 +73,9 @@ bool VadAudioBuffer::pushSamples(std::span<const std::int16_t> samples, std::uin
     latestRms = rms;
 
     if (speechActive) {
-        const std::size_t remainingCapacity =
-            (utteranceSamples.size() < maxUtteranceSamples)
-                ? (maxUtteranceSamples - utteranceSamples.size())
-                : 0;
+        const std::size_t remainingCapacity = (utteranceSamples.size() < maxUtteranceSamples)
+                                                  ? (maxUtteranceSamples - utteranceSamples.size())
+                                                  : 0;
         const std::size_t toCopy = std::min(remainingCapacity, samples.size());
         if (toCopy > 0) {
             utteranceSamples.insert(utteranceSamples.end(), samples.begin(),
@@ -91,7 +91,17 @@ bool VadAudioBuffer::pushSamples(std::span<const std::int16_t> samples, std::uin
         return false;
     }
 
-    if (rms >= vadConfig.speechStartRmsThreshold) {
+    float effectiveThreshold = vadConfig.speechStartRmsThreshold;
+    if (vadConfig.adaptiveNoiseFloor) {
+        if (!hasNoiseFloorEstimate) {
+            noiseFloorRms = std::min(rms, vadConfig.maxInitialNoiseFloorSeed);
+            hasNoiseFloorEstimate = true;
+        }
+        effectiveThreshold = std::max(vadConfig.speechStartRmsThreshold,
+                                      noiseFloorRms * vadConfig.noiseFloorMultiplier);
+    }
+
+    if (rms >= effectiveThreshold) {
         consecutiveActiveSamples += samples.size();
         if (consecutiveActiveSamples >= minSpeechSamples) {
             speechActive = true;
@@ -103,6 +113,10 @@ bool VadAudioBuffer::pushSamples(std::span<const std::int16_t> samples, std::uin
         }
     } else {
         consecutiveActiveSamples = 0;
+        if (vadConfig.adaptiveNoiseFloor) {
+            const float alpha = (rms < noiseFloorRms) ? 0.15f : 0.04f;
+            noiseFloorRms = ((1.0f - alpha) * noiseFloorRms) + (alpha * rms);
+        }
     }
 
     return false;
