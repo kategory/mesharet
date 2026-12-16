@@ -32,6 +32,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 const DAEMON_BUS_NAME = 'org.kategory.Mesharet';
 const DAEMON_OBJECT_PATH = '/org/kategory/Mesharet';
 const SHELL_BRIDGE_OBJECT_PATH = '/org/kategory/Mesharet/ShellBridge';
+const MESHARET_DISPLAY_NAME = 'Mesharet (משרת)';
 const MESHARET_VERSION = '0.1.0';
 const MESHARET_COPYRIGHT = 'Copyright (C) 2026 Jörg Kunze';
 const MESHARET_LICENSE_URL = 'https://www.gnu.org/licenses/';
@@ -255,7 +256,7 @@ export default class MesharetExtension extends Extension {
 
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        this._menuAboutItem = new PopupMenu.PopupMenuItem('About Mesharet...');
+        this._menuAboutItem = new PopupMenu.PopupMenuItem(`About ${MESHARET_DISPLAY_NAME}...`);
         this._menuAboutItem.connect('activate', () => this._showAboutDialog());
         this._indicator.menu.addMenuItem(this._menuAboutItem);
 
@@ -406,7 +407,7 @@ export default class MesharetExtension extends Extension {
         });
 
         const titleLabel = new St.Label({
-            text: `Mesharet v${MESHARET_VERSION}`,
+            text: `${MESHARET_DISPLAY_NAME} v${MESHARET_VERSION}`,
             style_class: 'mesharet-about-title',
         });
         const copyrightLabel = new St.Label({
@@ -415,9 +416,9 @@ export default class MesharetExtension extends Extension {
         });
         const licenseLabel = new St.Label({
             text:
-                'Mesharet is Free Software licensed under the GNU General Public License v3.0 ' +
-                'or later (GPL-3.0-or-later). You are free to use, study, modify, and ' +
-                'redistribute it under the terms of the GNU GPL.\n\n' +
+                'Mesharet is Free Software by Kategory, provided under the GNU General Public ' +
+                'License v3.0 or later (GPL-3.0-or-later). You are free to use, study, modify, ' +
+                'and redistribute it under the terms of the GNU GPL.\n\n' +
                 'This program is distributed in the hope that it will be useful, but WITHOUT ' +
                 'ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS ' +
                 'FOR A PARTICULAR PURPOSE.\n\n' +

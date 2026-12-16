@@ -459,7 +459,9 @@ void WindowsDesktopApp::showTrayContextMenu() {
                 L"Mode: Command Line (Enter inserts only)");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, menuAboutId, L"About Mesharet...");
+    const std::wstring aboutMenuLabel =
+        utf8ToWide(std::format("About {}...", core::licenseInfo::applicationDisplayName));
+    AppendMenuW(menu, MF_STRING, menuAboutId, aboutMenuLabel.c_str());
     AppendMenuW(menu, MF_STRING, menuExitId, L"Exit mesharet");
 
     POINT cursorPos{};
@@ -487,20 +489,21 @@ void WindowsDesktopApp::showAboutDialog() {
     }
 
     const std::wstring mainInstruction = utf8ToWide(
-        std::format("{} v{} (commit {})", core::licenseInfo::applicationName,
+        std::format("{} v{} (commit {})", core::licenseInfo::applicationDisplayName,
                     core::versionInfo::version, core::versionInfo::gitCommit));
     const std::wstring content = utf8ToWide(std::format(
         "{0}\n\n"
-        "Mesharet is Free Software licensed under the GNU General Public License v3.0 or later "
-        "({1}). You are free to use, study, modify, and redistribute it under the terms of the "
-        "GNU GPL.\n\n"
+        "Mesharet is Free Software by {1}, provided under the GNU General Public License v3.0 or "
+        "later ({2}). You are free to use, study, modify, and redistribute it under the terms of "
+        "the GNU GPL.\n\n"
         "This program is distributed in the hope that it will be useful, but WITHOUT ANY "
         "WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A "
         "PARTICULAR PURPOSE.\n\n"
-        "License: <a href=\"{2}\">{2}</a>\n"
-        "Third-party attributions: see {3} (bundled with Mesharet).",
-        core::licenseInfo::copyrightLine, core::licenseInfo::spdxIdentifier,
-        core::licenseInfo::licenseUrl, core::licenseInfo::thirdPartyLicensesFile));
+        "License: <a href=\"{3}\">{3}</a>\n"
+        "Third-party attributions: see {4} (bundled with Mesharet).",
+        core::licenseInfo::copyrightLine, core::licenseInfo::vendorName,
+        core::licenseInfo::spdxIdentifier, core::licenseInfo::licenseUrl,
+        core::licenseInfo::thirdPartyLicensesFile));
 
     TASKDIALOGCONFIG dialogConfig{};
     dialogConfig.cbSize = sizeof(TASKDIALOGCONFIG);

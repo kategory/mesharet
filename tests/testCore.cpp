@@ -114,14 +114,15 @@ public:
     }
 
     const std::string about = mesharet::core::formatAboutSummary();
-    return expect(about.find("Mesharet v") != std::string::npos &&
+    return expect(about.find("Mesharet (משרת) v") != std::string::npos &&
+                      about.find("by Kategory") != std::string::npos &&
                       about.find("Copyright (C) 2026") != std::string::npos &&
                       about.find("GPL-3.0-or-later") != std::string::npos &&
                       about.find("WITHOUT ANY WARRANTY") != std::string::npos &&
                       about.find("https://www.gnu.org/licenses/") != std::string::npos &&
                       about.find("THIRD_PARTY_LICENSES.md") != std::string::npos,
-                  "formatAboutSummary must include version, copyright, GPLv3+, warranty "
-                  "disclaimer, license URL, and third-party license reference");
+                  "formatAboutSummary must include Mesharet (משרת), Kategory, version, copyright, "
+                  "GPLv3+, warranty disclaimer, license URL, and third-party license reference");
 }
 
 [[nodiscard]] bool testAiConfigAndPrompts() {

@@ -38,17 +38,17 @@ std::string formatAboutSummary() {
     return std::format(
         "{0} v{1} (commit {2})\n"
         "{3}\n\n"
-        "Mesharet is free software licensed under the GNU General Public License v3.0 or later "
-        "({4}). You are free to use, study, modify, and redistribute it under the terms of the "
-        "GNU GPL.\n\n"
+        "Mesharet is Free Software by {4}, provided under the GNU General Public License v3.0 or "
+        "later ({5}). You are free to use, study, modify, and redistribute it under the terms of "
+        "the GNU GPL.\n\n"
         "This program is distributed in the hope that it will be useful, but WITHOUT ANY "
         "WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A "
         "PARTICULAR PURPOSE.\n\n"
-        "License: {5}\n"
-        "Third-party attributions: {6}",
-        licenseInfo::applicationName, versionInfo::version, versionInfo::gitCommit,
-        licenseInfo::copyrightLine, licenseInfo::spdxIdentifier, licenseInfo::licenseUrl,
-        licenseInfo::thirdPartyLicensesFile);
+        "License: {6}\n"
+        "Third-party attributions: {7}",
+        licenseInfo::applicationDisplayName, versionInfo::version, versionInfo::gitCommit,
+        licenseInfo::copyrightLine, licenseInfo::vendorName, licenseInfo::spdxIdentifier,
+        licenseInfo::licenseUrl, licenseInfo::thirdPartyLicensesFile);
 }
 
 } // namespace mesharet::core

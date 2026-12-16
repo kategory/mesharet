@@ -62,10 +62,10 @@
 - [ ] Provide ready to install material for Windows and Linux/WSL (Ninja + CTest) via GitHub Releases (like msi files for Windows and AppImage for Linux)
 
 ## In Progress
-- [ ] Make API_KEY configuraböe via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json` (Mistral API key) in addition to environment variable `MISTRAL_API_KEY`
-- [ ] Systemtray icon shoud have an about (including license information) and display the Hebrew name "משרת"
+- [ ] Make API_KEY configurable via `%APPDATA%\programs\mesharet\config.json` / `~/.config/mesharet/config.json` (Mistral API key) in addition to environment variable `MISTRAL_API_KEY`
 
 ## Done
+- [x] Systemtray icon shoud have an about (including license information) and display the Hebrew name "משרת"
 - [x] GPL-3 the kategory.svg logo
 
 ### Issues

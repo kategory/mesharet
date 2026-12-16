@@ -26,6 +26,9 @@ namespace mesharet::core {
 namespace licenseInfo {
 
 inline constexpr std::string_view applicationName = "Mesharet";
+inline constexpr std::string_view applicationNameHebrew = "משרת";
+inline constexpr std::string_view applicationDisplayName = "Mesharet (משרת)";
+inline constexpr std::string_view vendorName = "Kategory";
 inline constexpr std::string_view copyrightHolder = "Jörg Kunze";
 inline constexpr std::string_view copyrightYears = "2026";
 inline constexpr std::string_view copyrightLine = "Copyright (C) 2026 Jörg Kunze";
