@@ -19,6 +19,7 @@
 #include "platform/linux/linuxDesktopApp.hpp"
 
 #include "core/greeting.hpp"
+#include "core/userConfig.hpp"
 #include "core/wavEncoder.hpp"
 #include "platform/httpClientFactory.hpp"
 #include "platform/notifier.hpp"
@@ -192,6 +193,28 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
             },
         .onQuit = [this]() { quitRequested = true; },
         .onGetState = [this]() { return buildHudSnapshot(); },
+        .onGetConfig =
+            []() {
+                LinuxConfigSnapshot snapshot;
+                if (const auto configPath = core::defaultConfigFilePath(); configPath) {
+                    snapshot.configPath = configPath->string();
+                }
+                if (const auto loaded = core::loadUserConfig(); loaded) {
+                    snapshot.mistralApiKey = loaded->mistralApiKey;
+                }
+                snapshot.envOverrideActive = core::readEnvMistralApiKey().has_value();
+                return snapshot;
+            },
+        .onSetMistralApiKey =
+            [this](std::string_view apiKey) -> std::expected<void, std::string> {
+                const auto saveResult =
+                    core::saveUserConfig(core::UserConfig{.mistralApiKey = std::string{apiKey}});
+                if (!saveResult) {
+                    return saveResult;
+                }
+                mistralClient.reset();
+                return {};
+            },
         .onShellBridgeAvailabilityChanged =
             [this](bool available) {
                 // When the GNOME Shell extension is connected, Mutter owns Ctrl+Shift+H cleanly
@@ -440,7 +463,7 @@ bool LinuxDesktopApp::ensureMistralClientReady(std::string& errorMessage) {
         return false;
     }
 
-    mistralClient = std::make_unique<core::MistralClient>(*httpClient, *apiKey, pipelineConfig);
+    mistralClient = std::make_shared<core::MistralClient>(*httpClient, *apiKey, pipelineConfig);
     return true;
 }
 
@@ -509,11 +532,11 @@ void LinuxDesktopApp::pipelineWorkerLoop() {
         }
 
         std::expected<core::DictationResult, std::string> processingResult;
-        if (mistralClient == nullptr) {
+        if (job.client == nullptr) {
             processingResult =
                 std::unexpected(std::string{"Mistral API client is not initialized."});
         } else {
-            processingResult = mistralClient->processUtterance(job.wavBytes, job.mode);
+            processingResult = job.client->processUtterance(job.wavBytes, job.mode);
         }
 
         {
@@ -543,6 +566,13 @@ void LinuxDesktopApp::enqueueAudioPipelineJob(bool appendTrailingSpace,
         return;
     }
 
+    std::string clientError;
+    if (!ensureMistralClientReady(clientError)) {
+        hudStatusText = clientError;
+        publishHudState();
+        return;
+    }
+
     std::vector<std::byte> wavBytes =
         core::encodePcm16ToWav(samples, core::defaultAudioSampleRateHz, core::defaultAudioChannels);
     const bool useTerminalPaste = (controller.currentMode() == core::DictationMode::commandLine) ||
@@ -553,6 +583,7 @@ void LinuxDesktopApp::enqueueAudioPipelineJob(bool appendTrailingSpace,
         .targetWindowId = targetWindowId,
         .useCtrlShiftV = useTerminalPaste,
         .mode = controller.currentMode(),
+        .client = mistralClient,
         .wavBytes = std::move(wavBytes),
         .appendTrailingSpace = appendTrailingSpace,
         .followUpKey = followUpKey,

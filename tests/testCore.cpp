@@ -22,20 +22,29 @@
 #include "core/interactionModel.hpp"
 #include "core/licenseInfo.hpp"
 #include "core/mistralClient.hpp"
+#include "core/userConfig.hpp"
 #include "core/vadAudioBuffer.hpp"
 #include "core/versionInfo.hpp"
 #include "core/wavEncoder.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <print>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 
 namespace {
 
@@ -511,6 +520,130 @@ public:
                   "Double-Enter 2nd Enter must pass Enter through immediately");
 }
 
+[[nodiscard]] std::filesystem::path makeTestTempDir() {
+    std::filesystem::path baseDir;
+#if defined(_WIN32)
+    char* rawTemp = nullptr;
+    std::size_t rawLen = 0;
+    if (_dupenv_s(&rawTemp, &rawLen, "KATEGORY_TEMPORARY") == 0 && rawTemp != nullptr) {
+        if (rawTemp[0] != '\0') {
+            baseDir = std::filesystem::path(rawTemp) / "mesharet" / "temp";
+        }
+        std::free(rawTemp);
+    }
+#else
+    if (const char* rawTemp = std::getenv("KATEGORY_TEMPORARY");
+        rawTemp != nullptr && rawTemp[0] != '\0') {
+        baseDir = std::filesystem::path(rawTemp) / "mesharet" / "temp";
+    }
+#endif
+    if (baseDir.empty()) {
+        baseDir = std::filesystem::temp_directory_path() / "mesharet";
+    }
+
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    return baseDir / ("testUserConfig_" + std::to_string(stamp));
+}
+
+[[nodiscard]] bool testUserConfigAndApiKeyPrecedence() {
+    const std::filesystem::path tempDir = makeTestTempDir();
+    const std::filesystem::path configPath = tempDir / "nested" / "config.json";
+    struct TempDirCleanup {
+        std::filesystem::path dir;
+        ~TempDirCleanup() {
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+        }
+    } cleanup{tempDir};
+
+    // Missing config file yields empty UserConfig, not an error.
+    const auto missingLoad = mesharet::core::loadUserConfigFromFile(configPath);
+    if (!expect(missingLoad.has_value() && missingLoad->mistralApiKey.empty(),
+                "missing config.json must load as empty UserConfig")) {
+        return false;
+    }
+
+    // Missing both env var and config key returns descriptive error.
+    const auto unresolved = mesharet::core::resolveMistralApiKeyFrom(std::nullopt, configPath);
+    if (!expect(!unresolved.has_value(),
+                "resolveMistralApiKeyFrom must fail when neither env nor config.json has a key")) {
+        return false;
+    }
+
+    // Save config.json (with surrounding whitespace trimmed) and reload.
+    const auto saveResult = mesharet::core::saveUserConfigToFile(
+        configPath, mesharet::core::UserConfig{.mistralApiKey = "  cfg-secret-key  "});
+    if (!expect(saveResult.has_value(), "saveUserConfigToFile must succeed")) {
+        return false;
+    }
+
+#if !defined(_WIN32)
+    struct stat fileStat{};
+    if (!expect(::stat(configPath.c_str(), &fileStat) == 0 && (fileStat.st_mode & 0777) == 0600,
+                "config.json on POSIX/Linux must have strict 0600 file permissions")) {
+        return false;
+    }
+#endif
+
+    const auto loaded = mesharet::core::loadUserConfigFromFile(configPath);
+    if (!expect(loaded.has_value() && loaded->mistralApiKey == "cfg-secret-key",
+                "loadUserConfigFromFile must return trimmed saved API key")) {
+        return false;
+    }
+
+    // Fallback to config.json when env var is unset or blank.
+    const auto fromConfig = mesharet::core::resolveMistralApiKeyFrom(std::nullopt, configPath);
+    if (!expect(fromConfig.has_value() && *fromConfig == "cfg-secret-key",
+                "resolveMistralApiKeyFrom must use config.json when env var is unset")) {
+        return false;
+    }
+    const auto fromConfigWhitespaceEnv =
+        mesharet::core::resolveMistralApiKeyFrom(std::string_view{"   "}, configPath);
+    if (!expect(fromConfigWhitespaceEnv.has_value() &&
+                    *fromConfigWhitespaceEnv == "cfg-secret-key",
+                "resolveMistralApiKeyFrom must ignore whitespace-only env var")) {
+        return false;
+    }
+
+    // Precedence: environment variable overrides config.json.
+    const auto fromEnvOverride = mesharet::core::resolveMistralApiKeyFrom(
+        std::string_view{" env-override-key "}, configPath);
+    if (!expect(fromEnvOverride.has_value() && *fromEnvOverride == "env-override-key",
+                "MISTRAL_API_KEY env var must override config.json")) {
+        return false;
+    }
+
+    // Unknown JSON keys must be preserved across saves.
+    {
+        std::ofstream seed(configPath, std::ios::binary | std::ios::trunc);
+        seed << R"({"futureSetting": 42, "mistralApiKey": "old-key"})";
+    }
+    const auto preserveSave = mesharet::core::saveUserConfigToFile(
+        configPath, mesharet::core::UserConfig{.mistralApiKey = "new-key"});
+    if (!expect(preserveSave.has_value(), "saving over existing config.json must succeed")) {
+        return false;
+    }
+    {
+        std::ifstream verify(configPath, std::ios::binary);
+        const std::string raw((std::istreambuf_iterator<char>(verify)),
+                              std::istreambuf_iterator<char>());
+        if (!expect(raw.find("\"futureSetting\": 42") != std::string::npos &&
+                        raw.find("\"mistralApiKey\": \"new-key\"") != std::string::npos,
+                    "saveUserConfigToFile must preserve unknown fields while updating key")) {
+            return false;
+        }
+    }
+
+    // Malformed JSON must fail cleanly.
+    const std::filesystem::path badPath = tempDir / "bad.json";
+    {
+        std::ofstream badFile(badPath, std::ios::binary | std::ios::trunc);
+        badFile << "{not valid json";
+    }
+    const auto badLoad = mesharet::core::loadUserConfigFromFile(badPath);
+    return expect(!badLoad.has_value(), "malformed config.json must return an error");
+}
+
 } // namespace
 
 int main() {
@@ -540,6 +673,9 @@ int main() {
             return EXIT_FAILURE;
         }
         if (!testDoubleEnterSafety()) {
+            return EXIT_FAILURE;
+        }
+        if (!testUserConfigAndApiKeyPrecedence()) {
             return EXIT_FAILURE;
         }
 

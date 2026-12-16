@@ -19,6 +19,7 @@
 #include "platform/windows/windowsDesktopApp.hpp"
 
 #include "core/licenseInfo.hpp"
+#include "core/userConfig.hpp"
 #include "core/versionInfo.hpp"
 #include "core/wavEncoder.hpp"
 #include "platform/httpClientFactory.hpp"
@@ -52,6 +53,7 @@ namespace mesharet::platform {
 namespace {
 
 constexpr wchar_t hiddenWindowClassName[] = L"KategoryMesharetHiddenWindow";
+constexpr wchar_t configDialogClassName[] = L"KategoryMesharetConfigDialog";
 constexpr wchar_t singleInstanceMutexName[] = L"Local\\Kategory.mesharet.SingleInstance";
 
 constexpr UINT trayIconId = 1;
@@ -86,6 +88,10 @@ constexpr UINT menuModeProofreadId = 1003;
 constexpr UINT menuModeCommandLineId = 1004;
 constexpr UINT menuExitId = 1005;
 constexpr UINT menuAboutId = 1006;
+constexpr UINT menuConfigId = 1007;
+
+constexpr int configEditApiKeyId = 2001;
+constexpr int configCheckShowKeyId = 2002;
 
 HRESULT CALLBACK aboutTaskDialogCallback(HWND hwnd, UINT notification, WPARAM /*wParam*/,
                                          LPARAM lParam, LONG_PTR /*refData*/) {
@@ -187,6 +193,108 @@ HRESULT CALLBACK aboutTaskDialogCallback(HWND hwnd, UINT notification, WPARAM /*
         return {};
     }
     return output;
+}
+
+[[nodiscard]] std::string wideToUtf8(std::wstring_view input) {
+    if (input.empty()) {
+        return {};
+    }
+
+    const int requiredSize = WideCharToMultiByte(
+        CP_UTF8, 0, input.data(), static_cast<int>(input.size()), nullptr, 0, nullptr, nullptr);
+    if (requiredSize <= 0) {
+        return {};
+    }
+
+    std::string output(static_cast<std::size_t>(requiredSize), '\0');
+    const int written =
+        WideCharToMultiByte(CP_UTF8, 0, input.data(), static_cast<int>(input.size()), output.data(),
+                            requiredSize, nullptr, nullptr);
+    if (written <= 0) {
+        return {};
+    }
+    return output;
+}
+
+[[nodiscard]] int scaleForDpi(int logicalPx, UINT dpi) {
+    return MulDiv(logicalPx, static_cast<int>(dpi), 96);
+}
+
+struct ConfigDialogState {
+    HWND editApiKey{nullptr};
+    HWND checkShowKey{nullptr};
+    HFONT uiFont{nullptr};
+    bool saved{false};
+    bool closed{false};
+    std::string apiKeyUtf8;
+};
+
+LRESULT CALLBACK configDialogWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (message == WM_NCCREATE) {
+        const auto* createStruct = reinterpret_cast<const CREATESTRUCTW*>(lParam);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(createStruct->lpCreateParams));
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
+
+    auto* state = reinterpret_cast<ConfigDialogState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (state == nullptr) {
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
+
+    switch (message) {
+        case WM_COMMAND: {
+            const int controlId = LOWORD(wParam);
+            const int notifyCode = HIWORD(wParam);
+            if (controlId == configCheckShowKeyId && notifyCode == BN_CLICKED &&
+                state->editApiKey != nullptr && state->checkShowKey != nullptr) {
+                const bool showPlain =
+                    (SendMessageW(state->checkShowKey, BM_GETCHECK, 0, 0) == BST_CHECKED);
+                SendMessageW(state->editApiKey, EM_SETPASSWORDCHAR,
+                             showPlain ? 0 : static_cast<WPARAM>(0x25CF), 0);
+                InvalidateRect(state->editApiKey, nullptr, TRUE);
+                return 0;
+            }
+            if (controlId == IDOK) {
+                if (state->editApiKey != nullptr) {
+                    const int textLen = GetWindowTextLengthW(state->editApiKey);
+                    std::wstring wideKey(static_cast<std::size_t>(textLen) + 1U, L'\0');
+                    const int copied = GetWindowTextW(state->editApiKey, wideKey.data(),
+                                                      static_cast<int>(wideKey.size()));
+                    wideKey.resize(static_cast<std::size_t>(copied > 0 ? copied : 0));
+                    state->apiKeyUtf8 = wideToUtf8(wideKey);
+                }
+
+                const auto saveResult =
+                    core::saveUserConfig(core::UserConfig{.mistralApiKey = state->apiKeyUtf8});
+                if (!saveResult) {
+                    const std::wstring wideErr = utf8ToWide(saveResult.error());
+                    MessageBoxW(hwnd, wideErr.c_str(), L"Mesharet - Configuration Error",
+                                MB_OK | MB_ICONERROR);
+                    return 0;
+                }
+
+                state->saved = true;
+                state->closed = true;
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            if (controlId == IDCANCEL) {
+                state->saved = false;
+                state->closed = true;
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            return 0;
+        }
+        case WM_CLOSE:
+            state->saved = false;
+            state->closed = true;
+            DestroyWindow(hwnd);
+            return 0;
+        default:
+            return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
 }
 
 void copyWideStringTruncated(wchar_t* destination, std::size_t destinationCapacity,
@@ -459,6 +567,7 @@ void WindowsDesktopApp::showTrayContextMenu() {
                 L"Mode: Command Line (Enter inserts only)");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, menuConfigId, L"Configuration...");
     const std::wstring aboutMenuLabel =
         utf8ToWide(std::format("About {}...", core::licenseInfo::applicationDisplayName));
     AppendMenuW(menu, MF_STRING, menuAboutId, aboutMenuLabel.c_str());
@@ -473,6 +582,166 @@ void WindowsDesktopApp::showTrayContextMenu() {
     DestroyMenu(menu);
 
     if (controller.currentStage() == core::Stage::listening && keyboardHook == nullptr) {
+        (void)installStage1Hooks();
+    }
+}
+
+void WindowsDesktopApp::invalidateMistralClient() {
+    mistralClient.reset();
+}
+
+void WindowsDesktopApp::showConfigDialog() {
+    if (configDialogOpen) {
+        return;
+    }
+    configDialogOpen = true;
+
+    const bool hooksWereInstalled = (keyboardHook != nullptr);
+    if (hooksWereInstalled) {
+        uninstallStage1Hooks();
+    }
+
+    const auto configPathResult = core::defaultConfigFilePath();
+    const auto loadedConfig = core::loadUserConfig();
+    const std::string initialKey = loadedConfig ? loadedConfig->mistralApiKey : std::string{};
+    const bool envOverrideActive = core::readEnvMistralApiKey().has_value();
+
+    HINSTANCE instance = GetModuleHandleW(nullptr);
+    WNDCLASSEXW dialogClass{};
+    dialogClass.cbSize = sizeof(WNDCLASSEXW);
+    dialogClass.lpfnWndProc = &configDialogWndProc;
+    dialogClass.hInstance = instance;
+    dialogClass.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(IDI_MESHARET_APP));
+    dialogClass.hIconSm = trayIcon;
+    dialogClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    dialogClass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    dialogClass.lpszClassName = configDialogClassName;
+    if (RegisterClassExW(&dialogClass) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+        configDialogOpen = false;
+        if (hooksWereInstalled && controller.currentStage() == core::Stage::listening &&
+            keyboardHook == nullptr) {
+            (void)installStage1Hooks();
+        }
+        return;
+    }
+
+    const UINT dpi = GetDpiForSystem();
+    const int clientWidth = scaleForDpi(480, dpi);
+    const int clientHeight = scaleForDpi(envOverrideActive ? 228 : 196, dpi);
+
+    DWORD windowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+    RECT windowRect{0, 0, clientWidth, clientHeight};
+    AdjustWindowRectExForDpi(&windowRect, windowStyle, FALSE, WS_EX_DLGMODALFRAME, dpi);
+    const int totalWidth = windowRect.right - windowRect.left;
+    const int totalHeight = windowRect.bottom - windowRect.top;
+
+    RECT workArea{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0);
+    const int posX = workArea.left + ((workArea.right - workArea.left) - totalWidth) / 2;
+    const int posY = workArea.top + ((workArea.bottom - workArea.top) - totalHeight) / 2;
+
+    ConfigDialogState state{};
+    HWND dialogHwnd = CreateWindowExW(WS_EX_DLGMODALFRAME, configDialogClassName,
+                                      L"Mesharet - Configuration", windowStyle, posX, posY,
+                                      totalWidth, totalHeight, nullptr, nullptr, instance, &state);
+    if (dialogHwnd != nullptr) {
+        NONCLIENTMETRICSW ncm{};
+        ncm.cbSize = sizeof(NONCLIENTMETRICSW);
+        if (SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0, dpi) != 0) {
+            state.uiFont = CreateFontIndirectW(&ncm.lfMessageFont);
+        }
+        HFONT controlFont =
+            (state.uiFont != nullptr) ? state.uiFont : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+
+        const int margin = scaleForDpi(16, dpi);
+        const int contentWidth = clientWidth - (2 * margin);
+        int y = margin;
+
+        HWND labelApiKey = CreateWindowExW(0, L"STATIC", L"Mistral API Key:",
+                                           WS_CHILD | WS_VISIBLE, margin, y, contentWidth,
+                                           scaleForDpi(20, dpi), dialogHwnd, nullptr, instance,
+                                           nullptr);
+        SendMessageW(labelApiKey, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+        y += scaleForDpi(24, dpi);
+
+        state.editApiKey = CreateWindowExW(
+            WS_EX_CLIENTEDGE, L"EDIT", utf8ToWide(initialKey).c_str(),
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, margin, y,
+            contentWidth, scaleForDpi(26, dpi), dialogHwnd,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(configEditApiKeyId)), instance, nullptr);
+        SendMessageW(state.editApiKey, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+        SendMessageW(state.editApiKey, EM_SETPASSWORDCHAR, static_cast<WPARAM>(0x25CF), 0);
+        y += scaleForDpi(32, dpi);
+
+        state.checkShowKey = CreateWindowExW(
+            0, L"BUTTON", L"Show API key",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, margin, y, scaleForDpi(160, dpi),
+            scaleForDpi(20, dpi), dialogHwnd,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(configCheckShowKeyId)), instance, nullptr);
+        SendMessageW(state.checkShowKey, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+        y += scaleForDpi(28, dpi);
+
+        std::string infoText = "Config file: " +
+                               (configPathResult ? configPathResult->string() : configPathResult.error());
+        if (envOverrideActive) {
+            infoText +=
+                "\r\nNote: MISTRAL_API_KEY environment variable is currently set and overrides "
+                "the saved key.";
+        }
+        const int infoHeight = scaleForDpi(envOverrideActive ? 54 : 30, dpi);
+        HWND labelInfo = CreateWindowExW(0, L"STATIC", utf8ToWide(infoText).c_str(),
+                                         WS_CHILD | WS_VISIBLE, margin, y, contentWidth,
+                                         infoHeight, dialogHwnd, nullptr, instance, nullptr);
+        SendMessageW(labelInfo, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+
+        const int buttonWidth = scaleForDpi(88, dpi);
+        const int buttonHeight = scaleForDpi(28, dpi);
+        const int buttonGap = scaleForDpi(8, dpi);
+        const int buttonY = clientHeight - margin - buttonHeight;
+        const int cancelX = clientWidth - margin - buttonWidth;
+        const int saveX = cancelX - buttonGap - buttonWidth;
+
+        HWND saveButton = CreateWindowExW(
+            0, L"BUTTON", L"Save", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, saveX,
+            buttonY, buttonWidth, buttonHeight, dialogHwnd,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDOK)), instance, nullptr);
+        SendMessageW(saveButton, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+
+        HWND cancelButton = CreateWindowExW(
+            0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, cancelX,
+            buttonY, buttonWidth, buttonHeight, dialogHwnd,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)), instance, nullptr);
+        SendMessageW(cancelButton, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+
+        ShowWindow(dialogHwnd, SW_SHOWNORMAL);
+        SetForegroundWindow(dialogHwnd);
+        SetFocus(state.editApiKey);
+        SendMessageW(state.editApiKey, EM_SETSEL, 0, -1);
+
+        MSG msg{};
+        while (!state.closed && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            if (!IsDialogMessageW(dialogHwnd, &msg)) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        if (msg.message == WM_QUIT) {
+            PostQuitMessage(static_cast<int>(msg.wParam));
+        }
+
+        if (state.uiFont != nullptr) {
+            DeleteObject(state.uiFont);
+            state.uiFont = nullptr;
+        }
+    }
+
+    if (state.saved) {
+        invalidateMistralClient();
+    }
+
+    configDialogOpen = false;
+    if (hooksWereInstalled && controller.currentStage() == core::Stage::listening &&
+        keyboardHook == nullptr) {
         (void)installStage1Hooks();
     }
 }
@@ -540,7 +809,7 @@ bool WindowsDesktopApp::ensureMistralClientReady(std::string& errorMessage) {
         return false;
     }
 
-    mistralClient = std::make_unique<core::MistralClient>(*httpClient, *apiKey, pipelineConfig);
+    mistralClient = std::make_shared<core::MistralClient>(*httpClient, *apiKey, pipelineConfig);
     return true;
 }
 
@@ -610,11 +879,11 @@ void WindowsDesktopApp::pipelineWorkerLoop() {
         }
 
         std::expected<core::DictationResult, std::string> processingResult;
-        if (mistralClient == nullptr) {
+        if (job.client == nullptr) {
             processingResult =
                 std::unexpected(std::string{"Mistral API client is not initialized."});
         } else {
-            processingResult = mistralClient->processUtterance(job.wavBytes, job.mode);
+            processingResult = job.client->processUtterance(job.wavBytes, job.mode);
         }
 
         {
@@ -645,12 +914,20 @@ void WindowsDesktopApp::enqueueAudioPipelineJob(bool appendTrailingSpace,
         return;
     }
 
+    std::string clientError;
+    if (!ensureMistralClientReady(clientError)) {
+        miniHud.update(currentHudVisualState(),
+                       core::dictationModeShortLabel(controller.currentMode()), clientError);
+        return;
+    }
+
     std::vector<std::byte> wavBytes = core::encodePcm16ToWav(samples, core::defaultAudioSampleRateHz,
                                                              core::defaultAudioChannels);
     PipelineJob job{
         .generation = activeTargetGeneration,
         .targetWindowRoot = targetWindowRoot,
         .mode = controller.currentMode(),
+        .client = mistralClient,
         .wavBytes = std::move(wavBytes),
         .appendTrailingSpace = appendTrailingSpace,
         .followUpKey = followUpKey,
@@ -1179,6 +1456,9 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                     return 0;
                 case menuModeCommandLineId:
                     self->applyAction(self->controller.setMode(core::DictationMode::commandLine));
+                    return 0;
+                case menuConfigId:
+                    self->showConfigDialog();
                     return 0;
                 case menuAboutId:
                     self->showAboutDialog();

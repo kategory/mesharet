@@ -62,7 +62,7 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
         return std::unexpected(formatSdBusError("Failed to connect to user Session D-Bus", result));
     }
 
-    static const std::array<sd_bus_vtable, 13> vtable = {{
+    static const std::array<sd_bus_vtable, 15> vtable = {{
         SD_BUS_VTABLE_START(0),
         SD_BUS_METHOD("ToggleListening", "", "", &LinuxDbusBridge::methodToggleListening,
                       SD_BUS_VTABLE_UNPRIVILEGED),
@@ -74,6 +74,10 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("Quit", "", "", &LinuxDbusBridge::methodQuit, SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("GetState", "", "sssssbbb", &LinuxDbusBridge::methodGetState,
+                      SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_METHOD("GetConfig", "", "ssb", &LinuxDbusBridge::methodGetConfig,
+                      SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_METHOD("SetMistralApiKey", "s", "bs", &LinuxDbusBridge::methodSetMistralApiKey,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("RegisterShellBridge", "s", "", &LinuxDbusBridge::methodRegisterShellBridge,
                       SD_BUS_VTABLE_UNPRIVILEGED),
@@ -400,6 +404,40 @@ int LinuxDbusBridge::methodGetState(sd_bus_message* msg, void* userdata,
         msg, "sssssbbb", snapshot.stage.c_str(), snapshot.hudState.c_str(), snapshot.modeId.c_str(),
         snapshot.modeBadge.c_str(), snapshot.statusText.c_str(), snapshot.hasSpeech ? 1 : 0,
         snapshot.processing ? 1 : 0, snapshot.hudVisible ? 1 : 0);
+}
+
+int LinuxDbusBridge::methodGetConfig(sd_bus_message* msg, void* userdata,
+                                     sd_bus_error* /*retError*/) {
+    auto* self = static_cast<LinuxDbusBridge*>(userdata);
+    LinuxConfigSnapshot snapshot;
+    if (self != nullptr && self->dbusCallbacks.onGetConfig) {
+        snapshot = self->dbusCallbacks.onGetConfig();
+    }
+    return sd_bus_reply_method_return(msg, "ssb", snapshot.mistralApiKey.c_str(),
+                                      snapshot.configPath.c_str(),
+                                      snapshot.envOverrideActive ? 1 : 0);
+}
+
+int LinuxDbusBridge::methodSetMistralApiKey(sd_bus_message* msg, void* userdata,
+                                            sd_bus_error* /*retError*/) {
+    const char* apiKey = nullptr;
+    const int readResult = sd_bus_message_read(msg, "s", &apiKey);
+    if (readResult < 0) {
+        return readResult;
+    }
+
+    auto* self = static_cast<LinuxDbusBridge*>(userdata);
+    if (self == nullptr || !self->dbusCallbacks.onSetMistralApiKey) {
+        return sd_bus_reply_method_return(msg, "bs", 0, "Configuration handler unavailable.");
+    }
+
+    const auto saveResult =
+        self->dbusCallbacks.onSetMistralApiKey((apiKey != nullptr) ? std::string_view{apiKey}
+                                                                   : std::string_view{});
+    if (!saveResult) {
+        return sd_bus_reply_method_return(msg, "bs", 0, saveResult.error().c_str());
+    }
+    return sd_bus_reply_method_return(msg, "bs", 1, "");
 }
 
 int LinuxDbusBridge::methodRegisterShellBridge(sd_bus_message* msg, void* userdata,

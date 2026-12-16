@@ -57,6 +57,16 @@ const DAEMON_IFACE_XML = `
             <arg type="b" direction="out" name="processing"/>
             <arg type="b" direction="out" name="hudVisible"/>
         </method>
+        <method name="GetConfig">
+            <arg type="s" direction="out" name="mistralApiKey"/>
+            <arg type="s" direction="out" name="configPath"/>
+            <arg type="b" direction="out" name="envOverrideActive"/>
+        </method>
+        <method name="SetMistralApiKey">
+            <arg type="s" direction="in" name="apiKey"/>
+            <arg type="b" direction="out" name="ok"/>
+            <arg type="s" direction="out" name="errorMessage"/>
+        </method>
         <method name="RegisterShellBridge">
             <arg type="s" direction="in" name="busName"/>
         </method>
@@ -135,6 +145,7 @@ export default class MesharetExtension extends Extension {
         this._dragOriginY = 0;
         this._customHudPos = null;
         this._aboutDialog = null;
+        this._configDialog = null;
 
         this._createPanelIndicator();
         this._createMiniHud();
@@ -181,6 +192,7 @@ export default class MesharetExtension extends Extension {
         }
 
         this._stopHudDrag();
+        this._closeConfigDialog();
         this._closeAboutDialog();
         this._disconnectDaemonProxy();
 
@@ -255,6 +267,10 @@ export default class MesharetExtension extends Extension {
         }
 
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        this._menuConfigItem = new PopupMenu.PopupMenuItem('Configuration...');
+        this._menuConfigItem.connect('activate', () => this._openConfigDialog());
+        this._indicator.menu.addMenuItem(this._menuConfigItem);
 
         this._menuAboutItem = new PopupMenu.PopupMenuItem(`About ${MESHARET_DISPLAY_NAME}...`);
         this._menuAboutItem.connect('activate', () => this._showAboutDialog());
@@ -383,6 +399,140 @@ export default class MesharetExtension extends Extension {
         this._hud.add_child(this._hudStatus);
 
         Main.layoutManager.uiGroup.add_child(this._hud);
+    }
+
+    _closeConfigDialog() {
+        if (this._configDialog) {
+            this._configDialog.close();
+            this._configDialog.destroy();
+            this._configDialog = null;
+        }
+    }
+
+    _openConfigDialog() {
+        if (!this._daemonProxy || !this._daemonConnected) {
+            Main.notify('mesharet', 'mesharet daemon is not running. Start mesharet first.');
+            return;
+        }
+
+        this._daemonProxy.GetConfigRemote((result, err) => {
+            if (err || !result) {
+                Main.notify('mesharet', 'Failed to read configuration from mesharet daemon.');
+                return;
+            }
+            const [mistralApiKey, configPath, envOverrideActive] = result;
+            this._showConfigDialog(mistralApiKey ?? '', configPath ?? '', Boolean(envOverrideActive));
+        });
+    }
+
+    _showConfigDialog(initialApiKey, configPath, envOverrideActive) {
+        this._closeConfigDialog();
+
+        const dialog = new ModalDialog.ModalDialog({
+            styleClass: 'mesharet-config-dialog',
+            destroyOnClose: true,
+        });
+
+        const contentBox = new St.BoxLayout({
+            vertical: true,
+            style_class: 'mesharet-config-content',
+        });
+
+        const titleLabel = new St.Label({
+            text: 'Mesharet Configuration',
+            style_class: 'mesharet-about-title',
+        });
+
+        const keyLabel = new St.Label({
+            text: 'Mistral API Key:',
+            style_class: 'mesharet-config-label',
+        });
+
+        const keyEntry = new St.PasswordEntry({
+            text: initialApiKey,
+            hint_text: 'Enter Mistral API key',
+            style_class: 'mesharet-config-entry',
+            can_focus: true,
+            x_expand: true,
+        });
+
+        const pathLabel = new St.Label({
+            text: configPath ? `Config file: ${configPath}` : '',
+            style_class: 'mesharet-config-info',
+        });
+        pathLabel.clutter_text.line_wrap = true;
+
+        const errorLabel = new St.Label({
+            text: '',
+            style_class: 'mesharet-config-error',
+            visible: false,
+        });
+        errorLabel.clutter_text.line_wrap = true;
+
+        contentBox.add_child(titleLabel);
+        contentBox.add_child(keyLabel);
+        contentBox.add_child(keyEntry);
+        if (configPath) {
+            contentBox.add_child(pathLabel);
+        }
+        if (envOverrideActive) {
+            const envNote = new St.Label({
+                text:
+                    'Note: MISTRAL_API_KEY environment variable is currently set and overrides ' +
+                    'the saved key.',
+                style_class: 'mesharet-config-note',
+            });
+            envNote.clutter_text.line_wrap = true;
+            contentBox.add_child(envNote);
+        }
+        contentBox.add_child(errorLabel);
+
+        const saveAction = () => {
+            if (!this._daemonProxy || !this._daemonConnected) {
+                errorLabel.text = 'mesharet daemon is not connected.';
+                errorLabel.visible = true;
+                return;
+            }
+            const nextKey = keyEntry.get_text() ?? '';
+            this._daemonProxy.SetMistralApiKeyRemote(nextKey, (result, err) => {
+                if (err || !result) {
+                    errorLabel.text = 'Failed to save configuration.';
+                    errorLabel.visible = true;
+                    return;
+                }
+                const [ok, errorMessage] = result;
+                if (!ok) {
+                    errorLabel.text = errorMessage || 'Failed to save configuration.';
+                    errorLabel.visible = true;
+                    return;
+                }
+                dialog.close();
+            });
+        };
+
+        keyEntry.clutter_text.connect('activate', saveAction);
+
+        dialog.contentLayout.add_child(contentBox);
+        dialog.addButton({
+            label: 'Cancel',
+            action: () => dialog.close(),
+            key: Clutter.KEY_Escape,
+        });
+        dialog.addButton({
+            label: 'Save',
+            action: saveAction,
+            default: true,
+        });
+
+        dialog.connect('closed', () => {
+            if (this._configDialog === dialog) {
+                this._configDialog = null;
+            }
+        });
+
+        this._configDialog = dialog;
+        dialog.open();
+        dialog.setInitialKeyFocus(keyEntry);
     }
 
     _closeAboutDialog() {
@@ -683,6 +833,7 @@ export default class MesharetExtension extends Extension {
 
         this._menuStatusItem.visible = !connected;
         this._menuToggleItem.sensitive = connected;
+        this._menuConfigItem.sensitive = connected;
         this._menuQuitItem.sensitive = connected;
         this._menuToggleItem.label.text = listening
             ? 'Stop Listening (Esc / Ctrl+Shift+H)'

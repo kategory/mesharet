@@ -87,6 +87,7 @@ private:
         std::uint32_t targetWindowId{0};
         bool useCtrlShiftV{false};
         core::DictationMode mode{core::DictationMode::proofread};
+        std::shared_ptr<core::MistralClient> client;
         std::vector<std::byte> wavBytes;
         bool appendTrailingSpace{false};
         core::FollowUpKey followUpKey{core::FollowUpKey::none};
@@ -113,7 +114,7 @@ private:
     core::VadAudioBuffer vadBuffer;
     std::unique_ptr<IAudioCapture> audioCapture;
     std::unique_ptr<core::IHttpClient> httpClient;
-    std::unique_ptr<core::MistralClient> mistralClient;
+    std::shared_ptr<core::MistralClient> mistralClient;
     LinuxInputProxy inputProxy;
     LinuxDbusBridge dbusBridge;
 

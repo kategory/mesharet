@@ -187,3 +187,33 @@
 .mesharet-about-link:hover {
     color: #00F0F0;
 }
+
+.mesharet-config-content {
+    spacing: 10px;
+    min-width: 420px;
+    max-width: 480px;
+}
+
+.mesharet-config-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mesharet-config-entry {
+    min-width: 400px;
+}
+
+.mesharet-config-info {
+    font-size: 12px;
+    color: #BCBBBB;
+}
+
+.mesharet-config-note {
+    font-size: 12px;
+    color: #FCE400;
+}
+
+.mesharet-config-error {
+    font-size: 12px;
+    color: #FB5D66;
+}

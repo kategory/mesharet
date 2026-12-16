@@ -215,3 +215,23 @@ To keep Mesharet 100% Free Software without any excluded repository components o
 ### Decision
 1. **100% `GPL-3.0-or-later` Coverage:** All project files—including visual assets such as SVG vector graphics (`assets/kategory.svg`) and raster images (`assets/kategory.png`, `assets/favicon.ico`)—are licensed under `GPL-3.0-or-later`. Text-based SVG files carry the standard SPDX + FSF GPLv3 comment header.
 2. **Trademark & Trade-Name Separation (GPLv3 Section 7(e)):** As documented in `README.md`, licensing the logo files under `GPL-3.0-or-later` grants full freedom to modify, recolor, and redistribute those files, while **not** granting trademark or trade-name rights to use the Kategory name or logo to imply endorsement by, or affiliation with, Kategory GmbH & Co. KG.
+
+---
+
+## ADR-011: JSON User Configuration (`config.json`), Env-Var Override Precedence & Linux `0600` Permissions
+
+* **Date:** 2026-12-16
+* **Status:** Accepted
+
+### Context
+Users need a persistent, OS-standard place to store application configuration—starting with the Mistral API key—without requiring shell environment variables on every desktop launch, while still allowing temporary per-shell overrides during development or testing.
+
+### Alternatives Considered
+1. **INI, TOML, or YAML configuration files:** Would require adding a new parser dependency (or hand-rolling a parser) and introducing an additional configuration language into the repository.
+2. **JSON (`config.json`) via existing `nlohmann/json` dependency (Chosen):** `nlohmann/json` (`v3.12.0`) is already fetched and linked into `mesharetCore` for Mistral REST API communication. Reusing JSON adds zero extra dependencies, avoids multiplying configuration languages, and naturally preserves unknown fields for forward/backward compatibility.
+
+### Decision
+1. **Format & Paths:** Store user configuration as pretty-printed JSON (`config.json`) in the OS-standard locations established in ADR-002: `%APPDATA%\mesharet\config.json` on Windows and `$XDG_CONFIG_HOME/mesharet/config.json` (fallback `~/.config/mesharet/config.json`) on Linux.
+2. **Precedence (`MISTRAL_API_KEY` > `config.json`):** Both `MISTRAL_API_KEY` and `config.json` (`mistralApiKey`) are supported. When both are set, the `MISTRAL_API_KEY` environment variable takes precedence so users can keep their default API key in `config.json` and temporarily override it from a shell session.
+3. **Linux File Permissions (`0600`):** On Linux/POSIX, `config.json` is created and updated with strict owner-only permissions (`0600`, via `open(..., O_CREAT | O_TRUNC, 0600)` + `fchmod(fd, 0600)`) so secrets such as the Mistral API key cannot be read by other local users.
+4. **Tray Configuration UI:** Expose a `Configuration...` entry in the system tray / top-bar menu on both Windows and Linux (GNOME Shell via D-Bus `GetConfig` / `SetMistralApiKey`) that updates `config.json` and refreshes the active `MistralClient` without restarting `mesharet`.

@@ -1,0 +1,51 @@
+// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of Mesharet.
+//
+// Mesharet is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Mesharet is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
+#pragma once
+
+#include <expected>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace mesharet::core {
+
+struct UserConfig {
+    std::string mistralApiKey;
+};
+
+[[nodiscard]] std::expected<std::filesystem::path, std::string> defaultConfigFilePath();
+
+[[nodiscard]] std::expected<UserConfig, std::string>
+loadUserConfigFromFile(const std::filesystem::path& filePath);
+
+[[nodiscard]] std::expected<UserConfig, std::string> loadUserConfig();
+
+[[nodiscard]] std::expected<void, std::string>
+saveUserConfigToFile(const std::filesystem::path& filePath, const UserConfig& config);
+
+[[nodiscard]] std::expected<void, std::string> saveUserConfig(const UserConfig& config);
+
+[[nodiscard]] std::optional<std::string> readEnvMistralApiKey();
+
+[[nodiscard]] std::expected<std::string, std::string>
+resolveMistralApiKeyFrom(std::optional<std::string_view> envApiKey,
+                         const std::filesystem::path& configFilePath);
+
+} // namespace mesharet::core

@@ -71,6 +71,7 @@ private:
         std::uint64_t generation{0};
         HWND__* targetWindowRoot{nullptr};
         core::DictationMode mode{core::DictationMode::proofread};
+        std::shared_ptr<core::MistralClient> client;
         std::vector<std::byte> wavBytes;
         bool appendTrailingSpace{false};
         core::FollowUpKey followUpKey{core::FollowUpKey::none};
@@ -91,7 +92,7 @@ private:
     core::VadAudioBuffer vadBuffer;
     std::unique_ptr<IAudioCapture> audioCapture;
     std::unique_ptr<core::IHttpClient> httpClient;
-    std::unique_ptr<core::MistralClient> mistralClient;
+    std::shared_ptr<core::MistralClient> mistralClient;
     WindowsTextInjector textInjector;
     WindowsMiniHud miniHud;
 
@@ -106,6 +107,7 @@ private:
     bool trayIconAdded{false};
     bool ownsTrayIcon{false};
     bool aboutDialogOpen{false};
+    bool configDialogOpen{false};
     std::uint64_t lastWindowSwitchExitTickMs{0};
     std::uint64_t activeTargetGeneration{1};
     std::array<bool, 256> swallowedVirtualKeys{};
@@ -125,7 +127,9 @@ private:
     void updateTrayTooltip();
     void removeTrayIcon();
     void showTrayContextMenu();
+    void showConfigDialog();
     void showAboutDialog();
+    void invalidateMistralClient();
 
     [[nodiscard]] bool ensureMistralClientReady(std::string& errorMessage);
     [[nodiscard]] bool startLiveAudioCapture(std::string& errorMessage);

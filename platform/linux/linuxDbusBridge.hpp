@@ -46,6 +46,12 @@ struct FocusedWindowInfo {
     bool pointerOverHud{false};
 };
 
+struct LinuxConfigSnapshot {
+    std::string mistralApiKey;
+    std::string configPath;
+    bool envOverrideActive{false};
+};
+
 struct LinuxDbusCallbacks {
     std::function<void()> onToggleListening;
     std::function<void()> onStopListening;
@@ -53,6 +59,8 @@ struct LinuxDbusCallbacks {
     std::function<void(std::string_view)> onSetMode;
     std::function<void()> onQuit;
     std::function<LinuxHudSnapshot()> onGetState;
+    std::function<LinuxConfigSnapshot()> onGetConfig;
+    std::function<std::expected<void, std::string>(std::string_view)> onSetMistralApiKey;
     std::function<void(bool)> onShellBridgeAvailabilityChanged;
     std::function<void(std::uint32_t, std::string_view)> onFocusChanged;
     std::function<void(bool)> onHudPointerStateChanged;
@@ -104,6 +112,8 @@ private:
     static int methodSetMode(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodQuit(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodGetState(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodGetConfig(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodSetMistralApiKey(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodRegisterShellBridge(sd_bus_message* msg, void* userdata,
                                          sd_bus_error* retError);
     static int methodNotifyFocusChanged(sd_bus_message* msg, void* userdata,

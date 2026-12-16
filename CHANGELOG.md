@@ -26,6 +26,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Persistent JSON User Configuration & Tray Configuration Dialog (`core/userConfig.*`, `core/aiConfig.cpp`, `platform/windows/windowsDesktopApp.*`, `platform/linux/linuxDbusBridge.*`, `platform/linux/linuxDesktopApp.*`, `platform/linux/gnomeExtension/`, `tests/testCore.cpp`, `DECISIONS.md`)**:
+  - Added cross-platform JSON configuration persistence (`config.json` via existing `nlohmann/json` dependency, documented in `DECISIONS.md` ADR-011) stored under `%APPDATA%\mesharet\config.json` on Windows and `$XDG_CONFIG_HOME/mesharet/config.json` (fallback `~/.config/mesharet/config.json`) on Linux, preserving unknown fields on save.
+  - Enforced strict `0600` owner-only file permissions on Linux/POSIX when creating or writing `config.json`.
+  - Updated `core::resolveMistralApiKey()` to support both `MISTRAL_API_KEY` and `config.json` (`mistralApiKey`), with `MISTRAL_API_KEY` taking precedence for temporary per-shell overrides.
+  - Added a `Configuration...` entry to the Windows system tray menu (opening a native DPI-aware Win32 modal dialog with masked input, Show/Hide toggle, config path display, and live `MistralClient` refresh) and to the Linux GNOME Shell top-bar menu (opening a `ModalDialog` with `St.PasswordEntry` backed by `GetConfig` / `SetMistralApiKey` Session D-Bus methods).
+  - Added automated `CTest` unit coverage in `tests/testCore.cpp` for config load/save round-tripping, unknown-field preservation, env-var override precedence, malformed JSON error handling, and POSIX `0600` permissions.
+
 ## [v0.2.0] - 2026-12-16
 
 ### Added

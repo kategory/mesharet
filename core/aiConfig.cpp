@@ -17,8 +17,8 @@
 // along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 
 #include "core/aiConfig.hpp"
+#include "core/userConfig.hpp"
 
-#include <cstdlib>
 #include <string>
 
 namespace mesharet::core {
@@ -140,29 +140,18 @@ std::string buildRevisionUserMessage(std::string_view rawTranscript) {
 }
 
 std::expected<std::string, std::string> resolveMistralApiKey() {
-#if defined(_WIN32)
-    char* rawValue = nullptr;
-    std::size_t rawLength = 0;
-    if (_dupenv_s(&rawValue, &rawLength, "MISTRAL_API_KEY") != 0 || rawValue == nullptr) {
-        return std::unexpected(
-            std::string{"MISTRAL_API_KEY environment variable is not set."});
-    }
-    std::string apiKey(rawValue);
-    std::free(rawValue);
-#else
-    const char* rawValue = std::getenv("MISTRAL_API_KEY");
-    if (rawValue == nullptr) {
-        return std::unexpected(
-            std::string{"MISTRAL_API_KEY environment variable is not set."});
-    }
-    std::string apiKey(rawValue);
-#endif
-
-    if (apiKey.empty()) {
-        return std::unexpected(std::string{"MISTRAL_API_KEY environment variable is empty."});
+    const auto envKey = readEnvMistralApiKey();
+    if (envKey.has_value()) {
+        return *envKey;
     }
 
-    return apiKey;
+    const auto configPath = defaultConfigFilePath();
+    if (!configPath) {
+        return std::unexpected(
+            "MISTRAL_API_KEY environment variable is not set and " + configPath.error());
+    }
+
+    return resolveMistralApiKeyFrom(std::nullopt, *configPath);
 }
 
 } // namespace mesharet::core
