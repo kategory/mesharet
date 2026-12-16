@@ -57,21 +57,18 @@ along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 ### UI
 
 ### Installation
-- [ ] Upload to GitHub
 - [ ] GitHub Actions CI
 - [ ] Later ans maybe: Enable GitHub Actions CI/CD for Windows and Linux/WSL (Ninja + CTest)
 - [ ] Provide ready to install material for Windows and Linux/WSL (Ninja + CTest) via GitHub Releases (like msi files for Windows and AppImage for Linux)
 
-### Internal
-- [ ] Commit translated `BRIEFING.md` to Git history and remove it afterwards
-
-## Deferred
-
 ## In Progress
-- [ ] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
 - [ ] Clarify what to do with the kategory.svg logo. I think it should be GPLed too.
+- [ ] Make API_KEY configuraböe via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json` (Mistral API key) in addition to environment variable `MISTRAL_API_KEY`
 
 ## Done
+- [x] Commit translated `BRIEFING.md` to Git history and remove it afterwards
+- [x] Upload to GitHub
+- [x] Set license to GPL-3.0-or-later and add `LICENSE` file. Follow FSF guidelines for GPL-3.0-or-later compliance (e.g., `COPYING` file, `README.md` notice, etc.)
 - [x] Fullstop should not apear, if it is not a sentence
 - [x] First audio und LLM
 - [x] Build and run `mesharet-cli` and `mesharet` executables on Windows and Linux/WSL, verifying that the "Hello World" message is displayed correctly in all three modes (CLI, Windows GUI, Linux GUI)
@@ -86,8 +83,6 @@ along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 ### Issues
 
 ### Features
-
-
 
 ## Plan
 
