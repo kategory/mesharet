@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-16
+
 ### Added
 - **Automated SemVer Release Workflow & README Version Badge (`scripts/bumpVersion.py`, `CMakeLists.txt`, `tests/testBumpVersion.py`, `.github/workflows/release.yml`, `README.md`)**:
   - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]`) into `## [vX.Y.Z] - YYYY-MM-DD`, commit the release files (`Release vX.Y.Z`), create an annotated tag (`vX.Y.Z`), and push both the branch and tag to `origin`.

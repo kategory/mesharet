@@ -66,6 +66,12 @@ along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 - [ ] Make API_KEY configuraböe via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json` (Mistral API key) in addition to environment variable `MISTRAL_API_KEY`
 
 ## Done
+
+### Issues
+
+### Features
+
+## [v0.2.0] - 2026-12-16
 - [x] CMake release bumping automatism
 - [x] Commit translated `BRIEFING.md` to Git history and remove it afterwards
 - [x] Upload to GitHub
@@ -80,10 +86,6 @@ along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 - [x] AI API client integration (Gemini Flash / Mistral)
 - [x] Universal keyboard text insertion (Windows SendInput / Linux X11 & Wayland)
 - [x] Define C++/CMake release packaging workflow (`dist/` deliverables)
-
-### Issues
-
-### Features
 
 ## Plan
 
