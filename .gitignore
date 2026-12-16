@@ -35,3 +35,7 @@ Thumbs.db
 
 # CMake local overrides
 CMakeUserPresets.json
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]

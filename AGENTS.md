@@ -92,6 +92,10 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
     * `mesharet` — GUI/background daemon entry point (`/SUBSYSTEM:WINDOWS` on Windows; Wayland/GNOME Session D-Bus daemon with headless `stdout` fallback on Linux).
     * `mesharet-cli` — Console entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux; foundation for the future Bash/terminal-only extension).
 * **Testing:** **CTest** is the standard test runner (`tests/`). Every core module must be covered by automated unit tests runnable via `ctest --preset <preset>`.
+* **Python Scripting Policy (OS-Independent Tooling):**
+  * Use **Python 3** for OS-independent repository, build-helper, and release scripts (e.g., `scripts/bumpVersion.py`).
+  * **Standard Library Only:** Python scripts must rely exclusively on the Python standard library — never require external PyPI packages, `requirements.txt`, or `pip install`.
+  * **Optional Build Dependency (Intentional):** Python must always be discovered as an optional, `QUIET` component in `CMakeLists.txt` (`find_package(Python3 COMPONENTS Interpreter QUIET)`). Normal compilation and C++ unit tests (`mesharet`, `mesharet-cli`, `testCore`) must succeed even if Python is not installed; only optional helper/release targets (`releasePatch`, `releaseMinor`, `releaseMajor`) and Python script tests are gated on `if(Python3_FOUND)`. Invoke Python with `-B` from CMake so no `__pycache__` is created in the source tree.
 
 ---
 

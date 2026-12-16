@@ -181,3 +181,23 @@ Beyond Windows 11 and Linux Wayland Desktop (GNOME), Mesharet is planned to expa
 Keep `mesharetCore` (`core/`) strictly pure C++23 with **zero** dependencies on Win32, X11, Wayland, D-Bus, GTK, or desktop window handles, and keep all network (`IHttpClient`), audio (`IAudioCapture`), and text-delivery mechanisms behind clean interfaces in `core/` / `platform/`:
 1. **Android NDK readiness:** `core/` (`InteractionController`, `VadAudioBuffer`, `WavEncoder`, `MistralClient`, `PipelineConfig`) must remain directly compilable via Android NDK / JNI so a future `platform/android/` adapter can bridge Android `AudioRecord`/Oboe, `HttpURLConnection`/OkHttp (or `IHttpClient`), and `InputConnection.commitText()` without duplicating dictation logic.
 2. **Bash/CLI readiness:** `mesharet-cli` already runs independently of GNOME/Wayland (using `mesharetCore`, `miniaudio`, and `libcurl`) so the deferred Bash extension can build cleanly on top of it later without requiring desktop dependencies.
+
+---
+
+## ADR-009: Python 3 (Standard Library Only, Optional in CMake) for Cross-Platform Repository & Release Scripts
+
+* **Date:** 2026-12-16
+* **Status:** Accepted
+
+### Context
+Mesharet requires OS-independent automation scripts (starting with `scripts/bumpVersion.py` for SemVer bumping, `TASKS.md`/`CHANGELOG.md` rotation, and Git tagging/pushing) that behave identically on Windows and Linux. At the same time, anyone downloading the source tree must be able to configure and compile `mesharet` and `mesharet-cli` without needing Python installed.
+
+### Alternatives Considered
+1. **Separate PowerShell (`.ps1`) and Bash (`.sh`) scripts:** Duplicates parsing and release logic across two languages and risks behavioral drift between Windows and Linux.
+2. **Pure CMake `-P` scripting:** Verbose and fragile for structured Markdown rotation, subprocess error handling, and unit testing.
+3. **Python 3 (Standard Library Only) + Optional `QUIET` CMake Discovery (Chosen):** Provides one clean, unit-testable implementation across Windows and Linux with zero `pip install` or virtual-environment setup, while keeping normal C++ builds completely free of any Python requirement.
+
+### Decision
+1. Use **Python 3** for all OS-independent repository and release scripts (e.g., `scripts/bumpVersion.py`).
+2. Restrict all Python scripts strictly to the **Python standard library** — no third-party PyPI packages and no `pip install` step.
+3. Keep Python strictly **optional** in `CMakeLists.txt` via `find_package(Python3 COMPONENTS Interpreter QUIET)` (not by accident, but as a permanent compatibility rule). Users without Python can still configure, compile, and run `mesharet`, `mesharet-cli`, and `testCore`; only the optional release targets (`releasePatch`, `releaseMinor`, `releaseMajor`) and Python script tests (`testBumpVersion`) are gated on `if(Python3_FOUND)`.

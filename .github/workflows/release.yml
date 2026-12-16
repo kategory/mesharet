@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: 2026 Jörg Kunze
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of Mesharet.
+#
+# Mesharet is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# Mesharet is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
+name: Release
+
+on:
+    push:
+        tags:
+            - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+    contents: write
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Extract release notes from CHANGELOG.md
+              id: notes
+              env:
+                  RELEASE_TAG: ${{ github.ref_name }}
+              run: |
+                  python3 - <<'PY'
+                  import os
+                  from pathlib import Path
+
+                  tag = os.environ["RELEASE_TAG"]
+                  prefix = f"## [{tag}]"
+                  lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+
+                  start = -1
+                  for idx, line in enumerate(lines):
+                      if line.startswith(prefix):
+                          start = idx + 1
+                          break
+
+                  body = []
+                  if start != -1:
+                      for line in lines[start:]:
+                          if line.startswith("## "):
+                              break
+                          body.append(line)
+
+                  text = "\n".join(body).strip()
+                  notesPath = Path("/tmp/releaseNotes.md")
+                  if text:
+                      notesPath.write_text(text + "\n", encoding="utf-8")
+                      print("hasNotes=true")
+                  else:
+                      print("hasNotes=false")
+                  PY
+
+            - name: Create GitHub Release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  RELEASE_TAG: ${{ github.ref_name }}
+              run: |
+                  if [ -s /tmp/releaseNotes.md ]; then
+                      gh release create "$RELEASE_TAG" \
+                          --title "Mesharet $RELEASE_TAG" \
+                          --notes-file /tmp/releaseNotes.md
+                  else
+                      gh release create "$RELEASE_TAG" \
+                          --title "Mesharet $RELEASE_TAG" \
+                          --generate-notes
+                  fi

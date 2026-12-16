@@ -27,6 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Automated SemVer Release Workflow & README Version Badge (`scripts/bumpVersion.py`, `CMakeLists.txt`, `tests/testBumpVersion.py`, `.github/workflows/release.yml`, `README.md`)**:
+  - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]`) into `## [vX.Y.Z] - YYYY-MM-DD`, commit the release files (`Release vX.Y.Z`), create an annotated tag (`vX.Y.Z`), and push both the branch and tag to `origin`.
+  - Added GitHub Actions release workflow (`.github/workflows/release.yml`) that triggers on SemVer `vX.Y.Z` tags, extracts the matching section from `CHANGELOG.md` (with `--generate-notes` fallback), and publishes a GitHub Release automatically.
+  - Added automated unit & Git integration tests (`tests/testBumpVersion.py`) registered in CTest as `testBumpVersion`.
+  - Added automatic Shields.io GitHub tag version badge (Kategory Dark Blue `#1976E1`) and GPLv3 license badge to `README.md`.
 - **FSF-Compliant GNU GPLv3 Licensing & Notices (`COPYING`, `THIRD_PARTY_LICENSES.md`, `core/licenseInfo.*`, `src/mainCli.cpp`, `platform/windows/`, `platform/linux/gnomeExtension/`, `README.md`, `AGENTS.md`, `CMakeLists.txt`)**:
   - Added verbatim official GNU GPLv3 text as `COPYING` and third-party license attributions (`nlohmann/json`, `miniaudio`, plus Linux dynamic system libraries) in `THIRD_PARTY_LICENSES.md`, with CMake `install()` packaging rules and GNOME extension license bundling.
   - Added combined SPDX (`GPL-3.0-or-later`) + classic FSF GPLv3 headers across all comment-capable repository files and documented mandatory licensing maintenance rules in `AGENTS.md` and `README.md`.

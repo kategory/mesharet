@@ -20,6 +20,9 @@ along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 
 # mesharet
 
+[![Version](https://img.shields.io/github/v/tag/kategory/mesharet?sort=semver&label=version&color=1976E1)](https://github.com/kategory/mesharet/tags)
+[![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-575656)](COPYING)
+
 > **About the name:** In the Hebrew Bible, **Joshua** (*Yehoshua*) is repeatedly referred to as the **Mesharet** (*מְשָׁרֵת*) of Moses (e.g., Exodus 24:13, 33:11; Joshua 1:1). Biblical Hebrew deliberately distinguishes between an *Eved* (servant/slave) and a *Mesharet*: the latter was a free, highly respected personal assistant, confidant, and "right hand" who supported Moses in leadership and eventually became his successor.
 >
 > In Modern Hebrew, **Mesharet** (**משרת**) — both as a noun and as a participle of *lesharet* ("to serve") — covers a broad everyday spectrum, from a personal attendant or **butler** ([Hebrew Wikipedia](https://he.wikipedia.org/wiki/%D7%9E%D7%A9%D7%A8%D7%AA)) to "someone who serves" or "fulfills a purpose" (*mesharet matara*). From the very same Hebrew root (**ש-ר-ת**) comes the Modern Hebrew word for a **computer server**: **Sharat** (**שרת**).
@@ -98,6 +101,23 @@ Run the executables (adjust path if using `linuxLocal`):
 ```bash
 ./build/linuxLocal/mesharet-cli
 ./build/linuxLocal/mesharet
+```
+
+---
+
+## Release Versioning
+
+Three CMake custom targets automate SemVer releases (`vX.Y.Z`) via [`scripts/bumpVersion.py`](scripts/bumpVersion.py):
+
+- **`releasePatch`** — increments the patch version (`0.1.0` → `0.1.1`)
+- **`releaseMinor`** — increments the minor version (`0.1.0` → `0.2.0`)
+- **`releaseMajor`** — increments the major version (`0.1.0` → `1.0.0`)
+
+Each target requires a clean Git working tree, runs `git pull --ff-only`, bumps `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotates `## Done` in `TASKS.md` (omitting empty subsections and recreating a clean `## Done` template) and `## [Unreleased]` in `CHANGELOG.md` into `## [vX.Y.Z] - YYYY-MM-DD`, commits the three release files (`Release vX.Y.Z`), creates an annotated tag (`vX.Y.Z`), and pushes both the branch and the tag to `origin`.
+
+```powershell
+# Example (or trigger directly from the CMake Tools sidebar):
+cmake --build --preset windows --target releasePatch
 ```
 
 ---

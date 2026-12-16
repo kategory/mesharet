@@ -232,3 +232,35 @@ install(
         "${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
     DESTINATION share/licenses/mesharet
 )
+
+# ------------------------------------------------------------------------------
+# 7. Release & Versioning Targets (SemVer bump, rotation, Git tag & push)
+# ------------------------------------------------------------------------------
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    add_custom_target(releasePatch
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/bumpVersion.py" patch
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        COMMENT "Bumping patch version, rotating TASKS.md & CHANGELOG.md, tagging, and pushing"
+        USES_TERMINAL
+    )
+    add_custom_target(releaseMinor
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/bumpVersion.py" minor
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        COMMENT "Bumping minor version, rotating TASKS.md & CHANGELOG.md, tagging, and pushing"
+        USES_TERMINAL
+    )
+    add_custom_target(releaseMajor
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/bumpVersion.py" major
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        COMMENT "Bumping major version, rotating TASKS.md & CHANGELOG.md, tagging, and pushing"
+        USES_TERMINAL
+    )
+
+    if(mesharetBuildTests)
+        add_test(
+            NAME testBumpVersion
+            COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover -s "${CMAKE_SOURCE_DIR}/tests" -p "testBumpVersion.py"
+        )
+    endif()
+endif()
