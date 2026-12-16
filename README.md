@@ -1,24 +1,24 @@
 <!--
-SPDX-FileCopyrightText: 2026 Jörg Kunze
-SPDX-License-Identifier: GPL-3.0-or-later
+    SPDX-FileCopyrightText: 2026 Jörg Kunze
+    SPDX-License-Identifier: GPL-3.0-or-later
 
-This file is part of Mesharet.
+    This file is part of Mesharet.
 
-Mesharet is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+    Mesharet is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
 
-Mesharet is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
+    Mesharet is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
 
-You should have received a copy of the GNU General Public License
-along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+    You should have received a copy of the GNU General Public License
+    along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
-# mesharet
+# mesharet / משרת
 
 [![Version](https://img.shields.io/github/v/tag/kategory/mesharet?sort=semver&label=version&color=1976E1)](https://github.com/kategory/mesharet/tags)
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-575656)](COPYING)
@@ -132,3 +132,7 @@ cmake --build --preset windows --target releasePatch
 **Copyright year ranges:** Following FSF conventions, any hyphenated year range in copyright notices across this repository (for example, `2026-2028`) represents every inclusive year in that span.
 
 **Cloud API transparency:** Cloud speech transcription and editorial LLM features require your own API key (for example, a Mistral API key) and send recorded audio or text directly to your configured provider.
+
+### Brand & Trademark Notice
+
+While the Mesharet/Kategory logo (`kategory.svg`) is licensed under GPL-3.0-or-later—so you are free to modify, recolor, and redistribute it—in accordance with Section 7(e) of the GPLv3, this license does not grant any trademark or trade name rights to use the Kategory name or logo to imply endorsement by, or affiliation with, Kategory GmbH & Co. KG.

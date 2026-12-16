@@ -1,21 +1,21 @@
 <!--
-SPDX-FileCopyrightText: 2026 Jörg Kunze
-SPDX-License-Identifier: GPL-3.0-or-later
+    SPDX-FileCopyrightText: 2026 Jörg Kunze
+    SPDX-License-Identifier: GPL-3.0-or-later
 
-This file is part of Mesharet.
+    This file is part of Mesharet.
 
-Mesharet is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+    Mesharet is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
 
-Mesharet is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
+    Mesharet is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
 
-You should have received a copy of the GNU General Public License
-along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+    You should have received a copy of the GNU General Public License
+    along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 # mesharet – Project Guidelines and Conventions
@@ -64,6 +64,8 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
 ## 3. Code Style & Naming Conventions
 
 * **Indentation & Static Analysis:** Exactly **4 spaces** everywhere. No tabs. C++ formatting is enforced via `.clang-format` (`BasedOnStyle: LLVM`, `Standard: Latest`, `ColumnLimit: 100`, `PointerAlignment: Left`), and C++23 checks plus CamelCase identifier naming are enforced via `.clang-tidy` (with `CMAKE_EXPORT_COMPILE_COMMANDS ON`).
+* **Multi-line SGML / XML / HTML / SVG / Markdown Comments (`<!-- ... -->`):** When a `<!-- ... -->` comment spans multiple lines, indent the comment body by **4 spaces** relative to the opening `<!--` and closing `-->` tags.
+* **SVG & XML Whitespace Rule:** Do not use `xml:space="preserve"` in SVGs or general XML files so clean 4-space indentation can be applied consistently, unless a specific protocol strictly requires whitespace preservation.
 * **Header Guards:** Always use `#pragma once` in C++ headers.
 * **Cross-Language CamelCase:** The following rules apply across C++, scripts, CMake, Makefiles, and custom environment variables:
   * **`UpperCamelCase`:** All type-like identifiers — classes, `struct`, `enum class`, `concept`, `using` type aliases, template type parameters (`typename ValueType`), and interfaces (e.g., `INotifier`).
@@ -197,7 +199,7 @@ Mesharet is licensed under the **GNU General Public License v3.0 or later (`GPL-
   // You should have received a copy of the GNU General Public License
   // along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
   ```
-* **New Files:** Every newly created file whose syntax allows comments (`.cpp`, `.hpp`, `.hpp.in`, `.rc`, `.js`, `.css`, `CMakeLists.txt`, `.sh`, `.md`, `.xml`, config files like `.gitignore`/`.editorconfig`, etc.) must automatically include the standard SPDX + GPLv3 header above with the current year, adapted to the file's comment syntax (keeping shebangs like `#!/usr/bin/env bash` or `<?xml ...?>` declarations on line 1). Exclude only files whose syntax strictly forbids comments (e.g., `.json`), binary/logo assets, and verbatim license texts (`COPYING`).
+* **New Files:** Every newly created file whose syntax allows comments (`.cpp`, `.hpp`, `.hpp.in`, `.rc`, `.js`, `.css`, `CMakeLists.txt`, `.sh`, `.md`, `.xml`, `.svg`, config files like `.gitignore`/`.editorconfig`, etc.) must automatically include the standard SPDX + GPLv3 header above with the current year, adapted to the file's comment syntax (keeping shebangs like `#!/usr/bin/env bash` or `<?xml ...?>` declarations on line 1, and indenting multi-line `<!-- ... -->` bodies by 4 spaces). Exclude only files whose syntax strictly forbids comments (e.g., `.json`), binary image assets (which are still covered by `GPL-3.0-or-later` at the repository level), and verbatim license texts (`COPYING`).
 * **Modified Files:** Whenever modifying an existing file, check whether the current year is already covered by its `SPDX-FileCopyrightText` line:
   * If not, update the copyright years to include the current year.
   * Collapse consecutive years into hyphenated ranges (e.g., `2026-2027`, `2026-2028`) rather than comma-separated lists.

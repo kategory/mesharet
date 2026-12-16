@@ -1,21 +1,21 @@
 <!--
-SPDX-FileCopyrightText: 2026 Jörg Kunze
-SPDX-License-Identifier: GPL-3.0-or-later
+    SPDX-FileCopyrightText: 2026 Jörg Kunze
+    SPDX-License-Identifier: GPL-3.0-or-later
 
-This file is part of Mesharet.
+    This file is part of Mesharet.
 
-Mesharet is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+    Mesharet is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
 
-Mesharet is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
+    Mesharet is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
 
-You should have received a copy of the GNU General Public License
-along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+    You should have received a copy of the GNU General Public License
+    along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 # Tasks
@@ -62,10 +62,11 @@ along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 - [ ] Provide ready to install material for Windows and Linux/WSL (Ninja + CTest) via GitHub Releases (like msi files for Windows and AppImage for Linux)
 
 ## In Progress
-- [ ] Clarify what to do with the kategory.svg logo. I think it should be GPLed too.
 - [ ] Make API_KEY configuraböe via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json` (Mistral API key) in addition to environment variable `MISTRAL_API_KEY`
+- [ ] Systemtray icon shoud have an about (including license information) and display the Hebrew name "משרת"
 
 ## Done
+- [x] GPL-3 the kategory.svg logo
 
 ### Issues
 

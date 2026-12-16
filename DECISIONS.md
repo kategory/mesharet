@@ -1,21 +1,21 @@
 <!--
-SPDX-FileCopyrightText: 2026 Jörg Kunze
-SPDX-License-Identifier: GPL-3.0-or-later
+    SPDX-FileCopyrightText: 2026 Jörg Kunze
+    SPDX-License-Identifier: GPL-3.0-or-later
 
-This file is part of Mesharet.
+    This file is part of Mesharet.
 
-Mesharet is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+    Mesharet is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
 
-Mesharet is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
+    Mesharet is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
 
-You should have received a copy of the GNU General Public License
-along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+    You should have received a copy of the GNU General Public License
+    along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 # mesharet – Architecture Decision Records (DECISIONS)
@@ -201,3 +201,17 @@ Mesharet requires OS-independent automation scripts (starting with `scripts/bump
 1. Use **Python 3** for all OS-independent repository and release scripts (e.g., `scripts/bumpVersion.py`).
 2. Restrict all Python scripts strictly to the **Python standard library** — no third-party PyPI packages and no `pip install` step.
 3. Keep Python strictly **optional** in `CMakeLists.txt` via `find_package(Python3 COMPONENTS Interpreter QUIET)` (not by accident, but as a permanent compatibility rule). Users without Python can still configure, compile, and run `mesharet`, `mesharet-cli`, and `testCore`; only the optional release targets (`releasePatch`, `releaseMinor`, `releaseMajor`) and Python script tests (`testBumpVersion`) are gated on `if(Python3_FOUND)`.
+
+---
+
+## ADR-010: 100% GPLv3 Coverage Across All Assets (`SVG`, `PNG`, `ICO`) with Trademark Separation
+
+* **Date:** 2026-12-16
+* **Status:** Accepted
+
+### Context
+To keep Mesharet 100% Free Software without any excluded repository components or licensing ambiguity, the project needed a clear policy for visual brand assets (`assets/kategory.svg`, `assets/kategory.png`, `assets/favicon.ico`).
+
+### Decision
+1. **100% `GPL-3.0-or-later` Coverage:** All project files—including visual assets such as SVG vector graphics (`assets/kategory.svg`) and raster images (`assets/kategory.png`, `assets/favicon.ico`)—are licensed under `GPL-3.0-or-later`. Text-based SVG files carry the standard SPDX + FSF GPLv3 comment header.
+2. **Trademark & Trade-Name Separation (GPLv3 Section 7(e)):** As documented in `README.md`, licensing the logo files under `GPL-3.0-or-later` grants full freedom to modify, recolor, and redistribute those files, while **not** granting trademark or trade-name rights to use the Kategory name or logo to imply endorsement by, or affiliation with, Kategory GmbH & Co. KG.
