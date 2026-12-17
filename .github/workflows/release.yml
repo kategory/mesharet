@@ -27,11 +27,153 @@ permissions:
     contents: write
 
 jobs:
+    build-windows:
+        name: Build, Test & Package Windows (ZIP + MSI)
+        runs-on: windows-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Configure MSVC developer environment
+              uses: ilammy/msvc-dev-cmd@v1
+              with:
+                  arch: x64
+
+            - name: Install WiX Toolset v5.0.2
+              shell: pwsh
+              run: |
+                  dotnet tool install --global wix --version 5.0.2
+                  wix extension add --global WixToolset.UI.wixext/5.0.2
+
+            - name: Configure (windowsLocalRelease)
+              run: cmake --preset windowsLocalRelease
+
+            - name: Build
+              run: cmake --build --preset windowsLocalRelease
+
+            - name: Test (CTest)
+              run: ctest --preset windowsLocalRelease --output-on-failure
+
+            - name: Check Azure Trusted Signing configuration
+              id: signing
+              shell: pwsh
+              env:
+                  AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+                  AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+              run: |
+                  if ($env:AZURE_CLIENT_ID -and $env:AZURE_SIGNING_ENDPOINT) {
+                      Add-Content -Path $env:GITHUB_OUTPUT -Value "enabled=true"
+                  } else {
+                      Add-Content -Path $env:GITHUB_OUTPUT -Value "enabled=false"
+                  }
+
+            - name: Sign Windows executables (Azure Trusted Signing)
+              if: steps.signing.outputs.enabled == 'true'
+              uses: azure/trusted-signing-action@v0
+              with:
+                  azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+                  azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+                  azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+                  endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+                  trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+                  certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+                  files-folder: build/windowsLocalRelease
+                  files-folder-filter: mesharet.exe,mesharet-cli.exe
+                  file-digest: SHA256
+                  timestamp-rfc3161: http://timestamp.acs.microsoft.com
+                  timestamp-digest: SHA256
+
+            - name: Package ZIP and MSI
+              run: cmake --build --preset windowsLocalRelease --target packageDist
+
+            - name: Sign Windows MSI installer (Azure Trusted Signing)
+              if: steps.signing.outputs.enabled == 'true'
+              uses: azure/trusted-signing-action@v0
+              with:
+                  azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+                  azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+                  azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+                  endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+                  trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+                  certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+                  files-folder: dist
+                  files-folder-filter: "*.msi"
+                  file-digest: SHA256
+                  timestamp-rfc3161: http://timestamp.acs.microsoft.com
+                  timestamp-digest: SHA256
+
+            - name: Upload Windows deliverables
+              uses: actions/upload-artifact@v4
+              with:
+                  name: dist-windows
+                  path: |
+                      dist/*.zip
+                      dist/*.msi
+                  if-no-files-found: error
+
+    build-linux:
+        name: Build, Test & Package Linux (TAR.GZ + DEB)
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Install build & packaging dependencies (GCC 14, Ninja, libcurl, libsystemd, dpkg-dev)
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y \
+                      g++-14 cmake ninja-build pkg-config dpkg-dev \
+                      libcurl4-openssl-dev libsystemd-dev libglib2.0-bin
+                  sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+
+            - name: Configure (linuxLocalRelease)
+              run: cmake --preset linuxLocalRelease
+
+            - name: Build
+              run: cmake --build --preset linuxLocalRelease
+
+            - name: Test (CTest)
+              run: ctest --preset linuxLocalRelease --output-on-failure
+
+            - name: Package TAR.GZ and DEB
+              run: cmake --build --preset linuxLocalRelease --target packageDist
+
+            - name: Upload Linux deliverables
+              uses: actions/upload-artifact@v4
+              with:
+                  name: dist-linux
+                  path: |
+                      dist/*.tar.gz
+                      dist/*.deb
+                  if-no-files-found: error
+
     release:
+        name: Publish GitHub Release
+        needs:
+            - build-windows
+            - build-linux
         runs-on: ubuntu-latest
         steps:
             - name: Checkout repository
               uses: actions/checkout@v4
+
+            - name: Download Windows deliverables
+              uses: actions/download-artifact@v4
+              with:
+                  name: dist-windows
+                  path: release-assets
+
+            - name: Download Linux deliverables
+              uses: actions/download-artifact@v4
+              with:
+                  name: dist-linux
+                  path: release-assets
+
+            - name: Generate SHA256SUMS.txt
+              run: |
+                  cd release-assets
+                  sha256sum * > SHA256SUMS.txt
+                  cat SHA256SUMS.txt
 
             - name: Extract release notes from CHANGELOG.md
               id: notes
@@ -68,17 +210,17 @@ jobs:
                       print("hasNotes=false")
                   PY
 
-            - name: Create GitHub Release
+            - name: Create GitHub Release with installation assets
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   RELEASE_TAG: ${{ github.ref_name }}
               run: |
                   if [ -s /tmp/releaseNotes.md ]; then
-                      gh release create "$RELEASE_TAG" \
+                      gh release create "$RELEASE_TAG" release-assets/* \
                           --title "Mesharet $RELEASE_TAG" \
                           --notes-file /tmp/releaseNotes.md
                   else
-                      gh release create "$RELEASE_TAG" \
+                      gh release create "$RELEASE_TAG" release-assets/* \
                           --title "Mesharet $RELEASE_TAG" \
                           --generate-notes
                   fi

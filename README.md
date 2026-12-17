@@ -21,6 +21,7 @@
 # mesharet / משרת
 
 [![Version](https://img.shields.io/github/v/tag/kategory/mesharet?sort=semver&label=version&color=1976E1)](https://github.com/kategory/mesharet/tags)
+[![CI](https://github.com/kategory/mesharet/actions/workflows/ci.yml/badge.svg)](https://github.com/kategory/mesharet/actions/workflows/ci.yml)
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-575656)](COPYING)
 
 > **About the name:** In the Hebrew Bible, **Joshua** (*Yehoshua*) is repeatedly referred to as the **Mesharet** (*מְשָׁרֵת*) of Moses (e.g., Exodus 24:13, 33:11; Joshua 1:1). Biblical Hebrew deliberately distinguishes between an *Eved* (servant/slave) and a *Mesharet*: the latter was a free, highly respected personal assistant, confidant, and "right hand" who supported Moses in leadership and eventually became his successor.

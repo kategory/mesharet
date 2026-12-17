@@ -27,6 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **GitHub Actions CI & Automated Multi-Platform Release Packaging (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `README.md`)**:
+  - Added `.github/workflows/ci.yml` running Windows (`windows-latest`, MSVC + Ninja) and Linux (`ubuntu-24.04`, GCC 14 + Ninja) builds and CTest suites on every push, pull request, and release tag, plus a live CI status badge in `README.md`.
+  - Upgraded `.github/workflows/release.yml` so pushing a `vX.Y.Z` tag builds, tests, and packages all four installation deliverables (`windows-x64.zip`, `windows-x64.msi`, `linux-x64.tar.gz`, `amd64.deb`) plus `SHA256SUMS.txt` and attaches them automatically to the GitHub Release (with automatic Azure Trusted Signing for Windows `.exe` and `.msi` whenever the corresponding GitHub Secrets are configured).
 - **Cross-Platform CPack Packaging & Windows Azure Trusted Signing (`CMakeLists.txt`, `CMakePresets.json`, `scripts/packageDist.py`, `scripts/signWindows.py`, `platform/windows/packaging/`, `platform/linux/packaging/`, `tests/testPackaging.py`, `README.md`)**:
   - Configured CMake `install(...)` (`mesharetRuntime` component, cleanly excluding `FetchContent` subproject install rules) and `include(CPack)` with `packagePresets` to build four distribution artifacts into `dist/`:
     - **Windows:** `mesharet-<version>-windows-x64.zip` (portable archive with bundled MSVC runtime DLLs) and `mesharet-<version>-windows-x64.msi` (WiX v4/v5 installer with Start Menu shortcut, Kategory icon, GPLv3 license dialog, fixed `UpgradeCode`, and `PATH` registration for `mesharet-cli`).

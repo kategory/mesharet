@@ -51,9 +51,9 @@
 - [ ] Command line prompt: create valid bash/linux commands only
 - [ ] Merge Proofread and Copyendit
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
-- [ ] Enable GitHub Actions CI/CD for Windows and Linux (Ninja + CTest): GitHub Releases
 
 ## Done
+- [x] Enable GitHub Actions CI/CD for Windows and Linux (Ninja + CTest): GitHub Releases
 - [x] Rename kategory.org to kategory.de
 - [x] Provide ready to install material for Windows and Linux
 - [x] Make API_KEY configurable via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json`
