@@ -66,9 +66,9 @@ struct LinuxDbusCallbacks {
     std::function<void(bool)> onHudPointerStateChanged;
 };
 
-// Session D-Bus service (org.kategory.Mesharet) backed by libsystemd's sd-bus.
+// Session D-Bus service (de.kategory.Mesharet) backed by libsystemd's sd-bus.
 // Decouples the compositor-independent C++ daemon from desktop-specific shell bridges
-// (initially GNOME 48 via mesharet@kategory.org).
+// (initially GNOME 48 via mesharet@kategory.de).
 class LinuxDbusBridge {
 public:
     LinuxDbusBridge() = default;
@@ -79,7 +79,7 @@ public:
     LinuxDbusBridge(LinuxDbusBridge&&) = delete;
     LinuxDbusBridge& operator=(LinuxDbusBridge&&) = delete;
 
-    // Connects to the user session bus and claims org.kategory.Mesharet.
+    // Connects to the user session bus and claims de.kategory.Mesharet.
     // Returns alreadyRunning = true if another mesharet instance already owns the bus name.
     [[nodiscard]] std::expected<bool, std::string> initialize(LinuxDbusCallbacks callbacks);
     void shutdown();

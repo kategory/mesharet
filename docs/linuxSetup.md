@@ -37,7 +37,7 @@ sudo apt install -y \
 * **`g++`** — GCC 14+ (required for C++23 `<print>` and `<expected>`).
 * **`cmake`, `ninja-build`, `pkg-config`** — Build system and generator used by `CMakePresets.json`.
 * **`libcurl4-openssl-dev`** — HTTPS client (`platform/linux/linuxHttpClient.cpp`) for Mistral STT & LLM API calls in both `mesharet` and `mesharet-cli`.
-* **`libsystemd-dev`** — `sd-bus` Session D-Bus integration (`org.kategory.Mesharet`) between the C++ daemon and desktop shell bridges.
+* **`libsystemd-dev`** — `sd-bus` Session D-Bus integration (`de.kategory.Mesharet`) between the C++ daemon and desktop shell bridges.
 * **`libglib2.0-bin`** — Provides `glib-compile-schemas` for compiling the GNOME Shell extension GSettings schema.
 * **`zenity` & `at-spi2-core`** — Fallback graphical dialogs (`LinuxNotifier`).
 * **`clang-format` & `clang-tidy`** — Code formatting and static analysis tools.
@@ -60,7 +60,7 @@ ctest --preset linux
 
 Because Wayland intentionally blocks unprivileged applications from intercepting/injecting global keystrokes or positioning non-focus-stealing HUD windows, **mesharet** uses:
 1. A **compositor-independent C++23 daemon** (`evdev` + `/dev/uinput` Stage-1 pass-through proxy) running as your **normal user** (not root).
-2. A **thin GNOME Shell extension** (`mesharet@kategory.org`) providing the top-bar Kategory icon, non-focus-stealing draggable Mini-HUD, background Wayland clipboard, `<Ctrl><Shift>H` shortcut, and window-focus tracking.
+2. A **thin GNOME Shell extension** (`mesharet@kategory.de`) providing the top-bar Kategory icon, non-focus-stealing draggable Mini-HUD, background Wayland clipboard, `<Ctrl><Shift>H` shortcut, and window-focus tracking.
 
 ### Step 3.1: Grant `/dev/uinput` & `input` Group Permissions (One-Time Root Step)
 
@@ -89,7 +89,7 @@ id | grep input
 ls -l /dev/uinput
 
 # Enable the Mesharet GNOME Shell bridge:
-gnome-extensions enable mesharet@kategory.org
+gnome-extensions enable mesharet@kategory.de
 ```
 
 ---

@@ -266,7 +266,7 @@ if(UNIX AND NOT APPLE)
         COMPONENT mesharetRuntime
     )
 
-    set(mesharetGnomeExtUuid "mesharet@kategory.org")
+    set(mesharetGnomeExtUuid "mesharet@kategory.de")
     set(mesharetGnomeExtSrc "${CMAKE_SOURCE_DIR}/platform/linux/gnomeExtension/${mesharetGnomeExtUuid}")
     set(mesharetGnomeExtDest "${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/${mesharetGnomeExtUuid}")
 
@@ -316,7 +316,7 @@ if(UNIX AND NOT APPLE)
     endif()
 
     install(
-        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/org.kategory.Mesharet.desktop"
+        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/de.kategory.Mesharet.desktop"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
         COMPONENT mesharetRuntime
     )

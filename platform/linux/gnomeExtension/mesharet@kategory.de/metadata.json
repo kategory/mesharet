@@ -1,5 +1,5 @@
 {
-    "uuid": "mesharet@kategory.org",
+    "uuid": "mesharet@kategory.de",
     "name": "Mesharet Dictation Bridge",
     "description": "Native top-bar indicator, non-focus-stealing Mini-HUD, Wayland clipboard bridge, and window-focus tracking for Mesharet.",
     "shell-version": [

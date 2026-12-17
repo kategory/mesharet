@@ -20,7 +20,7 @@
 
 set -euo pipefail
 
-# Installs the thin GNOME Shell extension (mesharet@kategory.org) into the current user's
+# Installs the thin GNOME Shell extension (mesharet@kategory.de) into the current user's
 # GNOME Shell extensions directory (~/.local/share/gnome-shell/extensions/). Run as normal user.
 
 if [[ "${EUID}" -eq 0 ]]; then
@@ -30,7 +30,7 @@ fi
 
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repoRoot="$(cd "${scriptDir}/.." && pwd)"
-extensionUuid="mesharet@kategory.org"
+extensionUuid="mesharet@kategory.de"
 sourceDir="${repoRoot}/platform/linux/gnomeExtension/${extensionUuid}"
 targetDir="${XDG_DATA_HOME:-${HOME}/.local/share}/gnome-shell/extensions/${extensionUuid}"
 

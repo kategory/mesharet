@@ -35,7 +35,7 @@ if [ "$1" = "configure" ]; then
     echo "       sudo usermod -aG input <your-username>"
     echo "  2. Log out and log back in once so group membership and the GNOME extension take effect."
     echo "  3. Enable the GNOME Shell bridge extension:"
-    echo "       gnome-extensions enable mesharet@kategory.org"
+    echo "       gnome-extensions enable mesharet@kategory.de"
     echo ""
 fi
 

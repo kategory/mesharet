@@ -29,9 +29,9 @@ import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-const DAEMON_BUS_NAME = 'org.kategory.Mesharet';
-const DAEMON_OBJECT_PATH = '/org/kategory/Mesharet';
-const SHELL_BRIDGE_OBJECT_PATH = '/org/kategory/Mesharet/ShellBridge';
+const DAEMON_BUS_NAME = 'de.kategory.Mesharet';
+const DAEMON_OBJECT_PATH = '/de/kategory/Mesharet';
+const SHELL_BRIDGE_OBJECT_PATH = '/de/kategory/Mesharet/ShellBridge';
 const MESHARET_DISPLAY_NAME = 'Mesharet (משרת)';
 const MESHARET_VERSION = '0.1.0';
 const MESHARET_COPYRIGHT = 'Copyright (C) 2026 Jörg Kunze';
@@ -39,7 +39,7 @@ const MESHARET_LICENSE_URL = 'https://www.gnu.org/licenses/';
 
 const DAEMON_IFACE_XML = `
 <node>
-    <interface name="org.kategory.Mesharet">
+    <interface name="de.kategory.Mesharet">
         <method name="ToggleListening"/>
         <method name="StopListening"/>
         <method name="CycleMode"/>
@@ -97,7 +97,7 @@ const DAEMON_IFACE_XML = `
 
 const SHELL_BRIDGE_IFACE_XML = `
 <node>
-    <interface name="org.kategory.Mesharet.ShellBridge">
+    <interface name="de.kategory.Mesharet.ShellBridge">
         <method name="GetClipboardText">
             <arg type="b" direction="out" name="hasText"/>
             <arg type="s" direction="out" name="text"/>

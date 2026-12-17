@@ -20,25 +20,26 @@
 
 # Tasks
 
-
 ## Open
 
 ### Next Steps
-- [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
 - [ ] Model Selection
-- [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
-- [ ] Allow static language selection
 - [ ] In case of usage with space, handle the conundrum to distinguish between a manual insertion after a sentence or inside a sentence. So, for example, can we, how do we correctly place full stops or do uppercase writing at the beginning of the next sentence in case of these mixed manual/automatic modes?
-- [ ] Command line prompt: create valid bash/linux commands only
 - [ ] bash extension
 
-
 ### Ideas
+- [ ] Allow static language selection
+- [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
 - [ ] Use (configurable) context bias for transcribe
 - [ ] Use (configurable) prompt amendments for editorial LLM
 - [ ] Make the threshold for detecting silence as opposed to speech configurable
-- [ ] 
-- [ ] 
+
+### Issues
+
+### Features
+
+## In Progress
+- [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
 - [ ] Modes:
 | Mode Name (UI / Config) | Behavior in Mesharet |
 | :--- | :--- |
@@ -47,22 +48,13 @@
 | **`Copyedit`** | Standard copyediting (grammar, style, and flow while preserving voice) |
 | **`Editorial`** *(or `Substantive Edit`)* | Deep editorial revision including restructuring and fact-checking |
 | **`Commandline`** | Generates valid bash/linux commands only |
+- [ ] Command line prompt: create valid bash/linux commands only
 - [ ] Merge Proofread and Copyendit
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
-
-### Issues
-
-### Features
-
-### UI
-
-### Installation
 - [ ] Enable GitHub Actions CI/CD for Windows and Linux (Ninja + CTest): GitHub Releases
-- [ ] Rename mesharet.org to mesharet.de
-
-## In Progress
 
 ## Done
+- [x] Rename kategory.org to kategory.de
 - [x] Provide ready to install material for Windows and Linux
 - [x] Make API_KEY configurable via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json`
 - [x] Systemtray icon shoud have an about (including license information) and display the Hebrew name "משרת"

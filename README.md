@@ -34,7 +34,7 @@ A lean, fast-starting, cross-platform dictation and text-processing tool written
 ## Architecture Overview
 
 - **`core/` (`mesharetCore` static library):** 100% platform-independent C++23 business logic (shared across Windows, Linux Desktop, Linux CLI, and future Android NDK / Bash extensions).
-- **`platform/`:** Minimal OS-specific adapters behind C++23 interfaces, separated into `platform/windows/` and `platform/linux/` (including `platform/linux/gnomeExtension/mesharet@kategory.org/` for GNOME Wayland).
+- **`platform/`:** Minimal OS-specific adapters behind C++23 interfaces, separated into `platform/windows/` and `platform/linux/` (including `platform/linux/gnomeExtension/mesharet@kategory.de/` for GNOME Wayland).
 - **Two Entry Points:**
   - **`mesharet`:** Graphical/background dictation entry point (Win32 `/SUBSYSTEM:WINDOWS` on Windows; Wayland/GNOME Session D-Bus daemon with `evdev`/`uinput` Stage-1 proxy and headless `stdout` fallback on Linux).
   - **`mesharet-cli`:** Pure command-line entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux/WSL) for recording, transcribing, LLM testing, scripts, and headless environments.

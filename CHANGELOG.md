@@ -40,6 +40,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Added a `Configuration...` entry to the Windows system tray menu (opening a native DPI-aware Win32 modal dialog with masked input, Show/Hide toggle, config path display, and live `MistralClient` refresh) and to the Linux GNOME Shell top-bar menu (opening a `ModalDialog` with `St.PasswordEntry` backed by `GetConfig` / `SetMistralApiKey` Session D-Bus methods).
   - Added automated `CTest` unit coverage in `tests/testCore.cpp` for config load/save round-tripping, unknown-field preservation, env-var override precedence, malformed JSON error handling, and POSIX `0600` permissions.
 
+### Changed
+- **Linux Reverse-DNS & GNOME Extension Namespace (`kategory.org` → `kategory.de`)**:
+  - Renamed the GNOME Shell extension UUID and directory from `mesharet@kategory.org` to `mesharet@kategory.de`, the Session D-Bus service/object/interface namespace from `org.kategory.Mesharet` (`/org/kategory/Mesharet`) to `de.kategory.Mesharet` (`/de/kategory/Mesharet`), and the FreeDesktop launcher from `org.kategory.Mesharet.desktop` to `de.kategory.Mesharet.desktop` across CMake, C++ Linux adapters, GNOME extension, packaging scripts, and documentation.
+
 ## [v0.2.0] - 2026-12-16
 
 ### Added

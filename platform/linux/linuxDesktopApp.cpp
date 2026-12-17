@@ -284,7 +284,7 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
     syncAtomicPredicateState();
     publishHudState();
 
-    std::println("mesharet Linux daemon running on Session D-Bus (org.kategory.Mesharet).");
+    std::println("mesharet Linux daemon running on Session D-Bus (de.kategory.Mesharet).");
     std::println("Press Ctrl+Shift+H to toggle listening mode (Ctrl+C or tray Exit to quit).");
 
     dbusBridge.emitNotification(

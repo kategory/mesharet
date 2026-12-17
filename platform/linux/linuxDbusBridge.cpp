@@ -31,12 +31,12 @@ namespace mesharet::platform {
 
 namespace {
 
-constexpr const char* dbusServiceName = "org.kategory.Mesharet";
-constexpr const char* dbusObjectPath = "/org/kategory/Mesharet";
-constexpr const char* dbusInterfaceName = "org.kategory.Mesharet";
+constexpr const char* dbusServiceName = "de.kategory.Mesharet";
+constexpr const char* dbusObjectPath = "/de/kategory/Mesharet";
+constexpr const char* dbusInterfaceName = "de.kategory.Mesharet";
 
-constexpr const char* shellBridgeObjectPath = "/org/kategory/Mesharet/ShellBridge";
-constexpr const char* shellBridgeInterfaceName = "org.kategory.Mesharet.ShellBridge";
+constexpr const char* shellBridgeObjectPath = "/de/kategory/Mesharet/ShellBridge";
+constexpr const char* shellBridgeInterfaceName = "de.kategory.Mesharet.ShellBridge";
 constexpr std::uint64_t bridgeCallTimeoutUsec = 600000ULL;
 
 [[nodiscard]] std::string formatSdBusError(std::string_view context, int errorCode,
@@ -109,12 +109,12 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
     result = sd_bus_request_name(bus, dbusServiceName, 0);
     if (result == -EEXIST || result == -EALREADY) {
         shutdown();
-        return true; // Another instance already owns org.kategory.Mesharet.
+        return true; // Another instance already owns de.kategory.Mesharet.
     }
     if (result < 0) {
         shutdown();
         return std::unexpected(
-            formatSdBusError("Failed to claim D-Bus name org.kategory.Mesharet", result));
+            formatSdBusError("Failed to claim D-Bus name de.kategory.Mesharet", result));
     }
 
     return false;
@@ -207,7 +207,7 @@ bool LinuxDbusBridge::hasShellBridge() const noexcept {
 std::expected<std::optional<std::string>, std::string> LinuxDbusBridge::getClipboardText() {
     if (bus == nullptr || shellBridgeBusName.empty()) {
         return std::unexpected(
-            std::string{"GNOME Shell bridge (mesharet@kategory.org) is not connected."});
+            std::string{"GNOME Shell bridge (mesharet@kategory.de) is not connected."});
     }
 
     sd_bus_error error = SD_BUS_ERROR_NULL;
@@ -250,7 +250,7 @@ std::expected<std::optional<std::string>, std::string> LinuxDbusBridge::getClipb
 std::expected<void, std::string> LinuxDbusBridge::setClipboardText(std::string_view text) {
     if (bus == nullptr || shellBridgeBusName.empty()) {
         return std::unexpected(
-            std::string{"GNOME Shell bridge (mesharet@kategory.org) is not connected."});
+            std::string{"GNOME Shell bridge (mesharet@kategory.de) is not connected."});
     }
 
     sd_bus_error error = SD_BUS_ERROR_NULL;
