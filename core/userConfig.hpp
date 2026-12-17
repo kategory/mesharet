@@ -28,6 +28,9 @@ namespace mesharet::core {
 
 struct UserConfig {
     std::string mistralApiKey;
+    // Optional ISO 639-1 language hint for Voxtral STT (e.g., "en", "de"), or "auto"/empty for
+    // automatic language detection.
+    std::string transcriptionLanguage;
 };
 
 [[nodiscard]] std::expected<std::filesystem::path, std::string> defaultConfigFilePath();

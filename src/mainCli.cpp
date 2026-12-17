@@ -21,6 +21,7 @@
 #include "core/interactionModel.hpp"
 #include "core/licenseInfo.hpp"
 #include "core/mistralClient.hpp"
+#include "core/userConfig.hpp"
 #include "core/wavEncoder.hpp"
 #include "platform/audioCapture.hpp"
 #include "platform/httpClientFactory.hpp"
@@ -47,8 +48,8 @@ void printUsage() {
     std::println("  mesharet-cli                                   Print greeting");
     std::println("  mesharet-cli --version                         Show version and license notice");
     std::println("  mesharet-cli --models                          Show per-mode model pairs");
-    std::println("  mesharet-cli --record [--mode <mode>]          Record mic in RAM until Enter");
-    std::println("  mesharet-cli --transcribe <file.wav> [--mode <mode>]");
+    std::println("  mesharet-cli --record [--mode <mode>] [--language <auto|en|de|...>]");
+    std::println("  mesharet-cli --transcribe <file.wav> [--mode <mode>] [--language <code>]");
     std::println("  mesharet-cli --test-llm <text> [--mode <mode>] Test revision LLM on text");
     std::println("");
     std::println("Modes: verbatim | copyedit (default) | editorial | terminal");
@@ -91,7 +92,20 @@ readBinaryFile(const std::string& path) {
     return bytes;
 }
 
-[[nodiscard]] int runRecordMode(mesharet::core::DictationMode mode) {
+[[nodiscard]] mesharet::core::PipelineConfig
+buildCliPipelineConfig(std::string_view languageOverride) {
+    mesharet::core::PipelineConfig config;
+    if (!languageOverride.empty()) {
+        config.transcriptionLanguage = std::string{languageOverride};
+    } else if (const auto userCfg = mesharet::core::loadUserConfig();
+               userCfg && !userCfg->transcriptionLanguage.empty()) {
+        config.transcriptionLanguage = userCfg->transcriptionLanguage;
+    }
+    return config;
+}
+
+[[nodiscard]] int runRecordMode(mesharet::core::DictationMode mode,
+                                std::string_view languageOverride) {
     const auto apiKey = mesharet::core::resolveMistralApiKey();
     if (!apiKey) {
         std::println(stderr, "Error: {}", apiKey.error());
@@ -137,7 +151,8 @@ readBinaryFile(const std::string& path) {
                  recorded.size(), wavBytes.size());
 
     const auto httpClient = mesharet::platform::createHttpClient();
-    mesharet::core::MistralClient mistral(*httpClient, *apiKey);
+    mesharet::core::MistralClient mistral(*httpClient, *apiKey,
+                                          buildCliPipelineConfig(languageOverride));
     const auto result = mistral.processUtterance(wavBytes, mode);
     if (!result) {
         std::println(stderr, "Error: {}", result.error());
@@ -152,7 +167,8 @@ readBinaryFile(const std::string& path) {
 }
 
 [[nodiscard]] int runTranscribeFileMode(const std::string& filePath,
-                                        mesharet::core::DictationMode mode) {
+                                        mesharet::core::DictationMode mode,
+                                        std::string_view languageOverride) {
     const auto apiKey = mesharet::core::resolveMistralApiKey();
     if (!apiKey) {
         std::println(stderr, "Error: {}", apiKey.error());
@@ -166,7 +182,8 @@ readBinaryFile(const std::string& path) {
     }
 
     const auto httpClient = mesharet::platform::createHttpClient();
-    mesharet::core::MistralClient mistral(*httpClient, *apiKey);
+    mesharet::core::MistralClient mistral(*httpClient, *apiKey,
+                                          buildCliPipelineConfig(languageOverride));
     const auto result = mistral.processUtterance(*wavBytes, mode);
     if (!result) {
         std::println(stderr, "Error: {}", result.error());
@@ -225,6 +242,7 @@ int main(int argc, char** argv) {
         }
 
         mesharet::core::DictationMode mode = mesharet::core::DictationMode::copyEdit;
+        std::string languageOverride;
         std::string command;
         std::string commandArg;
 
@@ -257,6 +275,10 @@ int main(int argc, char** argv) {
                 mode = parseModeArg(argv[++index]);
                 continue;
             }
+            if (arg == "--language" && index + 1 < argc) {
+                languageOverride = argv[++index];
+                continue;
+            }
             if (arg == "--record") {
                 command = "record";
                 continue;
@@ -274,10 +296,10 @@ int main(int argc, char** argv) {
         }
 
         if (command == "record") {
-            return runRecordMode(mode);
+            return runRecordMode(mode, languageOverride);
         }
         if (command == "transcribe") {
-            return runTranscribeFileMode(commandArg, mode);
+            return runTranscribeFileMode(commandArg, mode, languageOverride);
         }
         if (command == "testLlm") {
             return runTestLlmMode(commandArg, mode);

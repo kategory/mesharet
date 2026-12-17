@@ -53,6 +53,10 @@ struct ModeProfile {
     bool useRevisionLlm{false};
     bool passEnterThrough{true};
     ModelPair models{};
+    // Optional per-mode ISO 639-1 language override (empty or "auto" inherits global setting).
+    std::string language{};
+    // Per-mode Voxtral context_bias vocabulary terms (up to 100 combined with global terms).
+    std::vector<std::string> contextBiasTerms{};
     std::string systemPrompt;
 };
 
@@ -63,9 +67,11 @@ struct PipelineConfig {
     // Data-driven mode registry: built-in defaults today, extensible with user-defined custom
     // modes and per-mode overrides from config.json / user Markdown prompt files later.
     std::vector<ModeProfile> modes{defaultModeProfiles()};
+    // Global STT language hint ("auto" or empty = automatic detection; e.g., "en", "de").
+    std::string transcriptionLanguage{"auto"};
     // Reserved for future ad-hoc spoken session context (e.g., domain/topic hints).
     std::string adHocContextPrompt{};
-    // Reserved for future Voxtral context_bias vocabulary terms.
+    // Additional global Voxtral context_bias vocabulary terms.
     std::vector<std::string> contextBiasTerms{};
 
     [[nodiscard]] ModeProfile profileFor(DictationMode mode) const;

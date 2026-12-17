@@ -28,7 +28,7 @@
 >
 > In Modern Hebrew, **Mesharet** (**משרת**) — both as a noun and as a participle of *lesharet* ("to serve") — covers a broad everyday spectrum, from a personal attendant or **butler** ([Hebrew Wikipedia](https://he.wikipedia.org/wiki/%D7%9E%D7%A9%D7%A8%D7%AA)) to "someone who serves" or "fulfills a purpose" (*mesharet matara*). From the very same Hebrew root (**ש-ר-ת**) comes the Modern Hebrew word for a **computer server**: **Sharat** (**שרת**).
 
-A lean, fast-starting, cross-platform dictation and text-processing tool written in modern **C++23**.
+A lean, fast-starting, cross-platform dictation and text-processing tool written in modern **C++23**. See [docs/manual.md](docs/manual.md) for usage, modes, Command Line spoken cues, and configuration.
 
 ---
 

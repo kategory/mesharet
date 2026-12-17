@@ -45,6 +45,44 @@ namespace {
     return std::string{text.substr(start, end - start)};
 }
 
+[[nodiscard]] std::string normalizeLanguageHint(std::string_view raw) {
+    std::string trimmed = trimWhitespace(raw);
+    for (char& ch : trimmed) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    if (trimmed.empty() || trimmed == "auto") {
+        return {};
+    }
+    return trimmed;
+}
+
+[[nodiscard]] std::vector<std::string>
+mergeContextBiasTerms(const std::vector<std::string>& modeTerms,
+                      const std::vector<std::string>& globalTerms) {
+    constexpr std::size_t maxVoxtralContextBiasTerms = 100;
+    std::vector<std::string> merged;
+    merged.reserve(std::min(maxVoxtralContextBiasTerms, modeTerms.size() + globalTerms.size()));
+
+    auto appendUnique = [&merged](const std::vector<std::string>& source) {
+        for (const std::string& rawTerm : source) {
+            if (merged.size() >= maxVoxtralContextBiasTerms) {
+                return;
+            }
+            std::string term = trimWhitespace(rawTerm);
+            if (term.empty()) {
+                continue;
+            }
+            if (std::find(merged.begin(), merged.end(), term) == merged.end()) {
+                merged.push_back(std::move(term));
+            }
+        }
+    };
+
+    appendUnique(modeTerms);
+    appendUnique(globalTerms);
+    return merged;
+}
+
 [[nodiscard]] bool isTransientHttpStatus(int statusCode) noexcept {
     return statusCode == 429 || statusCode == 500 || statusCode == 502 || statusCode == 503 ||
            statusCode == 504;
@@ -171,15 +209,21 @@ MistralClient::transcribeAudioWav(std::span<const std::byte> wavBytes, const Mod
 
     std::vector<MultipartField> fields;
     fields.push_back(MultipartField{.name = "model", .value = profile.models.transcriptionModel});
-    if (!contextBiasTerms.empty()) {
-        std::string joinedBias;
-        for (std::size_t index = 0; index < contextBiasTerms.size(); ++index) {
-            if (index > 0) {
-                joinedBias.push_back(',');
-            }
-            joinedBias.append(contextBiasTerms[index]);
-        }
-        fields.push_back(MultipartField{.name = "context_bias", .value = std::move(joinedBias)});
+
+    const std::string modeLanguage = normalizeLanguageHint(profile.language);
+    const std::string effectiveLanguage =
+        !modeLanguage.empty() ? modeLanguage
+                              : normalizeLanguageHint(pipelineConfig.transcriptionLanguage);
+    if (!effectiveLanguage.empty()) {
+        fields.push_back(MultipartField{.name = "language", .value = effectiveLanguage});
+    }
+
+    // Voxtral's /v1/audio/transcriptions API expects each context_bias term as a separate
+    // repeated multipart form field (up to 100 terms).
+    const std::vector<std::string> mergedBiasTerms =
+        mergeContextBiasTerms(profile.contextBiasTerms, contextBiasTerms);
+    for (const std::string& term : mergedBiasTerms) {
+        fields.push_back(MultipartField{.name = "context_bias", .value = term});
     }
 
     const std::string url = endpointUrl("/v1/audio/transcriptions");

@@ -153,6 +153,20 @@ Real-world dictation testing showed that separating `Proofread` and `Copy Edit` 
 
 ---
 
+## ADR-008: Voxtral `context_bias` (Repeated Multipart Fields) & Configurable Transcription `language`
+
+* **Date:** 2026-12-17
+* **Status:** Accepted
+
+### Context
+Short, low-context utterances in `Command Line` mode (such as `"ls"` or `"-la"`) are prone to language misdetection and token mishearing under unconstrained automatic STT. Meanwhile, bilingual users switch between languages (e.g., German and English) across modes or sessions.
+
+### Decision
+1. **Per-Mode & Global `context_bias`:** Pass Voxtral `context_bias` terms as separate repeated multipart form fields (`context_bias=...`, deduplicated and capped at Mistral's 100-term limit), with a built-in Linux Bash vocabulary on `Command Line` mode.
+2. **Configurable `language` (Default `"auto"`):** Support an optional ISO 639-1 `transcriptionLanguage` setting in `config.json` (and per-mode / CLI overrides), defaulting to `"auto"` (omitting the `language` field so Voxtral auto-detects unless pinned by the user).
+
+---
+
 ## ADR-007: Linux Wayland GNOME Architecture (`evdev`/`uinput` + `sd-bus` Daemon + Thin GNOME Shell Extension + `libcurl`)
 
 * **Date:** 2026-12-14

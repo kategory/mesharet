@@ -62,6 +62,7 @@ public:
     int jsonCalls{0};
     int transientMultipartFailuresRemaining{0};
     std::string lastMultipartUrl;
+    std::vector<mesharet::core::MultipartField> lastMultipartFields;
     std::string lastJsonUrl;
     std::string lastJsonBody;
     mesharet::core::HttpResponse nextMultipartResponse{200, R"({"text":"hallo welt"})"};
@@ -79,12 +80,13 @@ public:
 
     [[nodiscard]] std::expected<mesharet::core::HttpResponse, std::string>
     postMultipart(std::string_view url, std::string_view /*bearerToken*/,
-                  std::span<const mesharet::core::MultipartField> /*textFields*/,
+                  std::span<const mesharet::core::MultipartField> textFields,
                   std::string_view /*fileFieldName*/, std::string_view /*fileName*/,
                   std::string_view /*fileMimeType*/, std::span<const std::byte> /*fileBytes*/,
                   int /*timeoutMs*/) override {
         ++multipartCalls;
         lastMultipartUrl = std::string{url};
+        lastMultipartFields.assign(textFields.begin(), textFields.end());
         if (transientMultipartFailuresRemaining > 0) {
             --transientMultipartFailuresRemaining;
             return mesharet::core::HttpResponse{
@@ -174,8 +176,10 @@ public:
 
     if (!expect(cliProfile.key == "T" && cliProfile.useRevisionLlm &&
                     !cliProfile.passEnterThrough &&
-                    cliProfile.models.revisionModel == "mistral-small-2603",
-                "Command Line must use key T, hold Enter, and pair with mistral-small-2603")) {
+                    cliProfile.models.revisionModel == "mistral-small-2603" &&
+                    !cliProfile.contextBiasTerms.empty(),
+                "Command Line must use key T, hold Enter, pair with mistral-small-2603, and carry "
+                "Bash context_bias terms")) {
         return false;
     }
 
@@ -362,6 +366,38 @@ public:
                         std::string::npos &&
                     mockHttp.lastJsonBody.find(R"("reasoning_effort":"low")") != std::string::npos,
                 "Editorial mode must call STT + Mistral Large 4 with reasoning_effort=low")) {
+        return false;
+    }
+
+    // Command Line mode: sends repeated context_bias multipart fields and omits language for auto.
+    const auto cliResult =
+        client.processUtterance(wav, mesharet::core::DictationMode::commandLine);
+    int contextBiasFieldCount = 0;
+    bool hasLanguageField = false;
+    for (const auto& field : mockHttp.lastMultipartFields) {
+        if (field.name == "context_bias") {
+            ++contextBiasFieldCount;
+        } else if (field.name == "language") {
+            hasLanguageField = true;
+        }
+    }
+    if (!expect(cliResult.has_value() && contextBiasFieldCount >= 50 && !hasLanguageField,
+                "Command Line must send repeated context_bias fields and omit language on auto")) {
+        return false;
+    }
+
+    // Explicit transcriptionLanguage must be forwarded as a multipart 'language' field.
+    mesharet::core::PipelineConfig pinnedLangConfig;
+    pinnedLangConfig.transcriptionLanguage = "en";
+    mesharet::core::MistralClient langClient(mockHttp, "test-api-key", pinnedLangConfig);
+    (void)langClient.processUtterance(wav, mesharet::core::DictationMode::verbatim);
+    bool foundEnLanguage = false;
+    for (const auto& field : mockHttp.lastMultipartFields) {
+        if (field.name == "language" && field.value == "en") {
+            foundEnLanguage = true;
+        }
+    }
+    if (!expect(foundEnLanguage, "pinned transcriptionLanguage must be sent as language field")) {
         return false;
     }
 

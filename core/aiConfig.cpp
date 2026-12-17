@@ -31,8 +31,24 @@ constexpr std::string_view defaultTranscriptionModel = "voxtral-mini-transcribe-
 constexpr std::string_view defaultFastRevisionModel = "mistral-small-2603";
 constexpr std::string_view defaultEditorialRevisionModel = "mistral-large-4-0";
 
+[[nodiscard]] std::vector<std::string> defaultBashContextBiasTerms() {
+    return {
+        "ls",      "cd",       "pwd",      "rm",        "cp",       "mv",       "mkdir",
+        "rmdir",   "touch",    "cat",      "less",      "head",     "tail",     "grep",
+        "find",    "chmod",    "chown",    "ln",        "tar",      "gzip",     "unzip",
+        "curl",    "wget",     "ssh",      "scp",       "rsync",    "git",      "sudo",
+        "echo",    "export",   "env",      "awk",       "sed",      "xargs",    "sort",
+        "uniq",    "wc",       "cut",      "tr",        "tee",      "ps",       "kill",
+        "top",     "df",       "du",       "which",     "man",      "PATH",     "HOME",
+        "PWD",     "USER",     "-la",      "-al",       "-rf",      "-Rf",      "-i",
+        "-r",      "-f",       "-v",       "--version", "--help",   ".cpp",     ".hpp",
+        ".md",     ".txt",     ".sh",
+    };
+}
+
 [[nodiscard]] ModeProfile makeBuiltInProfile(DictationMode mode, bool useRevisionLlm,
-                                             ModelPair models, std::string_view prompt) {
+                                             ModelPair models, std::string_view prompt,
+                                             std::vector<std::string> contextBiasTerms = {}) {
     return ModeProfile{
         .mode = mode,
         .id = std::string{dictationModeId(mode)},
@@ -43,6 +59,8 @@ constexpr std::string_view defaultEditorialRevisionModel = "mistral-large-4-0";
         .useRevisionLlm = useRevisionLlm,
         .passEnterThrough = modePassesEnterThroughByDefault(mode),
         .models = std::move(models),
+        .language = {},
+        .contextBiasTerms = std::move(contextBiasTerms),
         .systemPrompt = std::string{prompt},
     };
 }
@@ -82,7 +100,7 @@ std::vector<ModeProfile> defaultModeProfiles() {
                 .revisionModel = std::string{defaultFastRevisionModel},
                 .reasoningEffort = "none",
             },
-            embeddedPrompts::commandLineSystemPrompt),
+            embeddedPrompts::commandLineSystemPrompt, defaultBashContextBiasTerms()),
     };
 }
 

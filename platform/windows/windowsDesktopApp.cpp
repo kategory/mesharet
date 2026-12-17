@@ -813,7 +813,13 @@ bool WindowsDesktopApp::ensureMistralClientReady(std::string& errorMessage) {
         return false;
     }
 
-    mistralClient = std::make_shared<core::MistralClient>(*httpClient, *apiKey, pipelineConfig);
+    core::PipelineConfig effectiveConfig = pipelineConfig;
+    if (const auto userCfg = core::loadUserConfig(); userCfg && !userCfg->transcriptionLanguage.empty()) {
+        effectiveConfig.transcriptionLanguage = userCfg->transcriptionLanguage;
+    }
+
+    mistralClient =
+        std::make_shared<core::MistralClient>(*httpClient, *apiKey, std::move(effectiveConfig));
     return true;
 }
 

@@ -139,6 +139,13 @@ loadUserConfigFromFile(const std::filesystem::path& filePath) {
         }
         config.mistralApiKey = trimWhitespace(it->get<std::string>());
     }
+    if (const auto it = parsed.find("transcriptionLanguage"); it != parsed.end()) {
+        if (!it->is_string()) {
+            return std::unexpected("Configuration field 'transcriptionLanguage' in '" +
+                                   filePath.string() + "' must be a string.");
+        }
+        config.transcriptionLanguage = trimWhitespace(it->get<std::string>());
+    }
 
     return config;
 }
@@ -191,6 +198,10 @@ saveUserConfigToFile(const std::filesystem::path& filePath, const UserConfig& co
     }
 
     root["mistralApiKey"] = trimWhitespace(config.mistralApiKey);
+    const std::string trimmedLanguage = trimWhitespace(config.transcriptionLanguage);
+    if (!trimmedLanguage.empty()) {
+        root["transcriptionLanguage"] = trimmedLanguage;
+    }
     const std::string serialized = root.dump(4) + "\n";
 
 #if !defined(_WIN32)
