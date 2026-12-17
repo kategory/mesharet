@@ -53,16 +53,18 @@
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done
+
+### Issues
+
+### Features
+
+## [v0.3.0] - 2026-12-17
 - [x] Enable GitHub Actions CI/CD for Windows and Linux (Ninja + CTest): GitHub Releases
 - [x] Rename kategory.org to kategory.de
 - [x] Provide ready to install material for Windows and Linux
 - [x] Make API_KEY configurable via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json`
 - [x] Systemtray icon shoud have an about (including license information) and display the Hebrew name "משרת"
 - [x] GPL-3 the kategory.svg logo
-
-### Issues
-
-### Features
 
 ## [v0.2.0] - 2026-12-16
 - [x] CMake release bumping automatism

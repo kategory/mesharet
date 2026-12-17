@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-17
+
 ### Added
 - **GitHub Actions CI & Automated Multi-Platform Release Packaging (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `README.md`)**:
   - Added `.github/workflows/ci.yml` running Windows (`windows-latest`, MSVC + Ninja) and Linux (`ubuntu-24.04`, GCC 14 + Ninja) builds and CTest suites on every push, pull request, and release tag, plus a live CI status badge in `README.md`.
