@@ -139,33 +139,86 @@ public:
     using mesharet::core::PipelineConfig;
 
     const PipelineConfig config;
-    if (!expect(config.models.transcriptionModel == "voxtral-mini-transcribe-3-0",
-                "default transcription model must be voxtral-mini-transcribe-3-0")) {
-        return false;
-    }
-    if (!expect(config.models.revisionModel == "mistral-small-2603",
-                "default revision model must be mistral-small-2603")) {
-        return false;
-    }
-    if (!expect(config.models.revisionReasoningEffort == "none",
-                "default reasoning_effort must be none for low-latency dictation")) {
+    if (!expect(config.allProfiles().size() == 4U,
+                "default mode registry must contain 4 built-in modes")) {
         return false;
     }
 
-    const auto rawProfile = config.profileFor(DictationMode::rawTranscript);
-    const auto proofreadProfile = config.profileFor(DictationMode::proofread);
-    if (!expect(!rawProfile.useRevisionLlm && proofreadProfile.useRevisionLlm,
-                "Raw must skip revision LLM while Proofread must enable it")) {
+    const auto verbatimProfile = config.profileFor(DictationMode::verbatim);
+    const auto copyEditProfile = config.profileFor(DictationMode::copyEdit);
+    const auto editorialProfile = config.profileFor(DictationMode::editorial);
+    const auto cliProfile = config.profileFor(DictationMode::commandLine);
+
+    if (!expect(verbatimProfile.key == "V" && !verbatimProfile.useRevisionLlm &&
+                    verbatimProfile.models.transcriptionModel == "voxtral-mini-transcribe-3-0" &&
+                    verbatimProfile.models.revisionModel.empty(),
+                "Verbatim must use key V, Voxtral 3 STT, and no revision LLM")) {
         return false;
     }
-    if (!expect(proofreadProfile.systemPrompt.find("Do NOT place a trailing period") !=
-                    std::string::npos,
-                "Proofread prompt must omit trailing period for non-sentence fragments")) {
+
+    if (!expect(copyEditProfile.key == "C" && copyEditProfile.useRevisionLlm &&
+                    copyEditProfile.models.transcriptionModel == "voxtral-mini-transcribe-3-0" &&
+                    copyEditProfile.models.revisionModel == "mistral-small-2603" &&
+                    copyEditProfile.models.reasoningEffort == "none",
+                "Copy Edit must pair Voxtral 3 with mistral-small-2603 (reasoning_effort=none)")) {
+        return false;
+    }
+
+    if (!expect(editorialProfile.key == "E" && editorialProfile.useRevisionLlm &&
+                    editorialProfile.models.transcriptionModel == "voxtral-mini-transcribe-3-0" &&
+                    editorialProfile.models.revisionModel == "mistral-large-4-0" &&
+                    editorialProfile.models.reasoningEffort == "low",
+                "Editorial must pair Voxtral 3 with mistral-large-4-0 (reasoning_effort=low)")) {
+        return false;
+    }
+
+    if (!expect(cliProfile.key == "T" && cliProfile.useRevisionLlm &&
+                    !cliProfile.passEnterThrough &&
+                    cliProfile.models.revisionModel == "mistral-small-2603",
+                "Command Line must use key T, hold Enter, and pair with mistral-small-2603")) {
+        return false;
+    }
+
+    // Verify Markdown prompts were embedded cleanly without SPDX/GPL license headers.
+    for (const auto* profile : {&copyEditProfile, &editorialProfile, &cliProfile}) {
+        if (!expect(!profile->systemPrompt.empty() &&
+                        profile->systemPrompt.find("SPDX-FileCopyrightText") == std::string::npos,
+                    "embedded Markdown prompts must be non-empty and strip SPDX headers")) {
+            return false;
+        }
+    }
+
+    if (!expect(copyEditProfile.systemPrompt.find("Do **NOT** place a trailing period") !=
+                        std::string::npos &&
+                    copyEditProfile.systemPrompt.find("Duplicate words") != std::string::npos &&
+                    copyEditProfile.systemPrompt.find("Voice, tone, and formality") !=
+                        std::string::npos,
+                "Copy Edit prompt must cover non-sentence periods, duplicates, fillers, and tone")) {
+        return false;
+    }
+
+    if (!expect(editorialProfile.systemPrompt.find("Spoken meta-instructions") !=
+                        std::string::npos &&
+                    editorialProfile.systemPrompt.find("Fact-checking") != std::string::npos,
+                "Editorial prompt must cover spoken meta-instructions and fact-checking")) {
+        return false;
+    }
+
+    if (!expect(cliProfile.systemPrompt.find("Linux Bash") != std::string::npos,
+                "Command Line prompt must target Linux Bash syntax")) {
+        return false;
+    }
+
+    if (!expect(mesharet::core::parseDictationModeId("verbatim") == DictationMode::verbatim &&
+                    mesharet::core::parseDictationModeId("copyEdit") == DictationMode::copyEdit &&
+                    mesharet::core::parseDictationModeId("editorial") == DictationMode::editorial &&
+                    mesharet::core::parseDictationModeId("bash") == DictationMode::commandLine,
+                "parseDictationModeId must resolve built-in mode IDs and aliases")) {
         return false;
     }
 
     const std::string withContext =
-        mesharet::core::buildRevisionSystemPrompt(proofreadProfile, "Topic: GDPR and AI Act");
+        mesharet::core::buildRevisionSystemPrompt(copyEditProfile, "Topic: GDPR and AI Act");
     if (!expect(withContext.find("GDPR and AI Act") != std::string::npos,
                 "ad-hoc context prompt must be appended to system prompt")) {
         return false;
@@ -276,36 +329,50 @@ public:
     const std::array<std::int16_t, 160> pcm{};
     const auto wav = mesharet::core::encodePcm16ToWav(pcm);
 
-    // Raw mode: calls STT only.
-    const auto rawResult =
-        client.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
-    if (!expect(rawResult.has_value() && !rawResult->usedRevisionLlm &&
-                    rawResult->finalText == "hallo welt" && mockHttp.multipartCalls == 1 &&
+    // Verbatim mode: calls STT only.
+    const auto verbatimResult =
+        client.processUtterance(wav, mesharet::core::DictationMode::verbatim);
+    if (!expect(verbatimResult.has_value() && !verbatimResult->usedRevisionLlm &&
+                    verbatimResult->finalText == "hallo welt" && mockHttp.multipartCalls == 1 &&
                     mockHttp.jsonCalls == 0,
-                "Raw mode must call transcription endpoint only")) {
+                "Verbatim mode must call transcription endpoint only")) {
         return false;
     }
 
-    // Proofread mode: calls STT + chat completion with reasoning_effort = none.
-    const auto proofreadResult =
-        client.processUtterance(wav, mesharet::core::DictationMode::proofread);
-    if (!expect(proofreadResult.has_value() && proofreadResult->usedRevisionLlm &&
-                    proofreadResult->rawTranscript == "hallo welt" &&
-                    proofreadResult->finalText == "Hallo Welt!" && mockHttp.multipartCalls == 2 &&
+    // Copy Edit mode: calls STT + mistral-small-2603 with reasoning_effort = none.
+    const auto copyEditResult =
+        client.processUtterance(wav, mesharet::core::DictationMode::copyEdit);
+    if (!expect(copyEditResult.has_value() && copyEditResult->usedRevisionLlm &&
+                    copyEditResult->rawTranscript == "hallo welt" &&
+                    copyEditResult->finalText == "Hallo Welt!" && mockHttp.multipartCalls == 2 &&
                     mockHttp.jsonCalls == 1 &&
+                    mockHttp.lastJsonBody.find(R"("model":"mistral-small-2603")") !=
+                        std::string::npos &&
                     mockHttp.lastJsonBody.find(R"("reasoning_effort":"none")") != std::string::npos,
-                "Proofread mode must call STT + Mistral Small 4 with reasoning_effort=none")) {
+                "Copy Edit mode must call STT + Mistral Small 4 with reasoning_effort=none")) {
+        return false;
+    }
+
+    // Editorial mode: calls STT + mistral-large-4-0 with reasoning_effort = low.
+    const auto editorialResult =
+        client.processUtterance(wav, mesharet::core::DictationMode::editorial);
+    if (!expect(editorialResult.has_value() && editorialResult->usedRevisionLlm &&
+                    mockHttp.jsonCalls == 2 &&
+                    mockHttp.lastJsonBody.find(R"("model":"mistral-large-4-0")") !=
+                        std::string::npos &&
+                    mockHttp.lastJsonBody.find(R"("reasoning_effort":"low")") != std::string::npos,
+                "Editorial mode must call STT + Mistral Large 4 with reasoning_effort=low")) {
         return false;
     }
 
     // Transient HTTP 502 retry recovery
     mesharet::core::PipelineConfig fastRetryConfig;
-    fastRetryConfig.models.maxTransientRetries = 2;
-    fastRetryConfig.models.transientRetryDelayMs = 0;
+    fastRetryConfig.api.maxTransientRetries = 2;
+    fastRetryConfig.api.transientRetryDelayMs = 0;
     mesharet::core::MistralClient retryClient(mockHttp, "test-api-key", fastRetryConfig);
     mockHttp.transientMultipartFailuresRemaining = 1;
     const auto recovered =
-        retryClient.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
+        retryClient.processUtterance(wav, mesharet::core::DictationMode::verbatim);
     if (!expect(recovered.has_value() && recovered->finalText == "hallo welt",
                 "transient HTTP 502 must be retried and succeed")) {
         return false;
@@ -313,8 +380,7 @@ public:
 
     // Error propagation
     mockHttp.nextMultipartResponse = {401, R"({"message":"Unauthorized"})"};
-    const auto errResult =
-        client.processUtterance(wav, mesharet::core::DictationMode::rawTranscript);
+    const auto errResult = client.processUtterance(wav, mesharet::core::DictationMode::verbatim);
     return expect(!errResult.has_value() && errResult.error().find("HTTP 401") != std::string::npos,
                   "HTTP 4xx must return descriptive error");
 }

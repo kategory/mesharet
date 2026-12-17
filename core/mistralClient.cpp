@@ -154,7 +154,7 @@ void MistralClient::setAdHocContextPrompt(std::string prompt) {
 }
 
 std::string MistralClient::endpointUrl(std::string_view path) const {
-    std::string url = pipelineConfig.models.apiBaseUrl;
+    std::string url = pipelineConfig.api.apiBaseUrl;
     while (!url.empty() && url.back() == '/') {
         url.pop_back();
     }
@@ -170,7 +170,7 @@ MistralClient::transcribeAudioWav(std::span<const std::byte> wavBytes, const Mod
     }
 
     std::vector<MultipartField> fields;
-    fields.push_back(MultipartField{.name = "model", .value = profile.transcriptionModel});
+    fields.push_back(MultipartField{.name = "model", .value = profile.models.transcriptionModel});
     if (!contextBiasTerms.empty()) {
         std::string joinedBias;
         for (std::size_t index = 0; index < contextBiasTerms.size(); ++index) {
@@ -186,10 +186,9 @@ MistralClient::transcribeAudioWav(std::span<const std::byte> wavBytes, const Mod
     const auto response = executeWithTransientRetry(
         [&]() {
             return client.postMultipart(url, mistralApiKey, fields, "file", "dictation.wav",
-                                        "audio/wav", wavBytes,
-                                        pipelineConfig.models.requestTimeoutMs);
+                                        "audio/wav", wavBytes, pipelineConfig.api.requestTimeoutMs);
         },
-        pipelineConfig.models.maxTransientRetries, pipelineConfig.models.transientRetryDelayMs);
+        pipelineConfig.api.maxTransientRetries, pipelineConfig.api.transientRetryDelayMs);
     if (!response) {
         return std::unexpected(response.error());
     }
@@ -223,14 +222,14 @@ MistralClient::reviseTranscript(std::string_view rawTranscript, const ModeProfil
     const std::string userMessage = buildRevisionUserMessage(trimmedInput);
 
     nlohmann::json payload = {
-        {"model", profile.revisionModel},
+        {"model", profile.models.revisionModel},
         {"messages", nlohmann::json::array({
                          {{"role", "system"}, {"content", systemPrompt}},
                          {{"role", "user"}, {"content", userMessage}},
                      })},
     };
-    if (!profile.reasoningEffort.empty()) {
-        payload["reasoning_effort"] = profile.reasoningEffort;
+    if (!profile.models.reasoningEffort.empty()) {
+        payload["reasoning_effort"] = profile.models.reasoningEffort;
     }
 
     const std::string url = endpointUrl("/v1/chat/completions");
@@ -238,9 +237,9 @@ MistralClient::reviseTranscript(std::string_view rawTranscript, const ModeProfil
     const auto response = executeWithTransientRetry(
         [&]() {
             return client.postJson(url, mistralApiKey, jsonBody,
-                                   pipelineConfig.models.requestTimeoutMs);
+                                   pipelineConfig.api.requestTimeoutMs);
         },
-        pipelineConfig.models.maxTransientRetries, pipelineConfig.models.transientRetryDelayMs);
+        pipelineConfig.api.maxTransientRetries, pipelineConfig.api.transientRetryDelayMs);
     if (!response) {
         return std::unexpected(response.error());
     }
@@ -258,9 +257,7 @@ MistralClient::reviseTranscript(std::string_view rawTranscript, const ModeProfil
 }
 
 std::expected<DictationResult, std::string>
-MistralClient::processUtterance(std::span<const std::byte> wavBytes, DictationMode mode) {
-    const ModeProfile profile = pipelineConfig.profileFor(mode);
-
+MistralClient::processUtterance(std::span<const std::byte> wavBytes, const ModeProfile& profile) {
     const auto sttStart = std::chrono::steady_clock::now();
     const auto transcript = transcribeAudioWav(wavBytes, profile, pipelineConfig.contextBiasTerms);
     const auto sttEnd = std::chrono::steady_clock::now();
@@ -277,7 +274,8 @@ MistralClient::processUtterance(std::span<const std::byte> wavBytes, DictationMo
         .revisionMs = 0,
     };
 
-    if (!profile.useRevisionLlm || result.rawTranscript.empty()) {
+    if (!profile.useRevisionLlm || profile.models.revisionModel.empty() ||
+        result.rawTranscript.empty()) {
         return result;
     }
 
@@ -294,6 +292,11 @@ MistralClient::processUtterance(std::span<const std::byte> wavBytes, DictationMo
     result.revisionMs =
         std::chrono::duration_cast<std::chrono::milliseconds>(llmEnd - llmStart).count();
     return result;
+}
+
+std::expected<DictationResult, std::string>
+MistralClient::processUtterance(std::span<const std::byte> wavBytes, DictationMode mode) {
+    return processUtterance(wavBytes, pipelineConfig.profileFor(mode));
 }
 
 } // namespace mesharet::core

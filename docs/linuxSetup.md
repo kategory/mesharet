@@ -111,7 +111,7 @@ Assuming the `linux` preset (adjust the path to `./build/linuxLocal/...` if usin
 * **CLI mode** *(works standalone without GNOME or root permissions)*:
   ```bash
   "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli" --models
-  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli" --record --mode proofread
+  "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli" --record --mode copyedit
   "$KATEGORY_TEMPORARY/mesharet/build/linux/mesharet-cli" --test-llm "hallo welt das ist ein test"
   ```
 * **Headless / terminal fallback** *(unsets display variables to verify headless fallback)*:
@@ -124,7 +124,7 @@ Assuming the `linux` preset (adjust the path to `./build/linuxLocal/...` if usin
 * **`Ctrl + Shift + H`** — Toggle between Stage 0 (Idle) and Stage 1 (Active Listening).
 * **`hasSpeech == false`** — All keys (`Space`, `Enter`, `Tab`, `Backspace`, Arrows, normal typing) pass straight through 1:1.
 * **`hasSpeech == true`** — `Space` (insert + trailing space), `Enter` / Numpad `Enter` (insert + Enter), `Shift + Enter` (insert + Shift+Enter), `Tab` (insert + Tab), `↑ ↓ ← →` (insert + Arrow), `Backspace` (discard buffered speech).
-* **`Left Alt + R / P / C / E / T`** — Switch dictation mode on the fly (`Left Alt + A..Z` reserved; `Right Alt` / `AltGr`, `Alt+Tab`, and `Alt+F4` pass through untouched).
+* **`Left Alt + V / C / E / T`** — Switch dictation mode on the fly (`Left Alt + A..Z` reserved; `Right Alt` / `AltGr`, `Alt+Tab`, and `Alt+F4` pass through untouched).
 * **`Esc`** — Always exits Stage 1 back to Stage 0.
 
 ---

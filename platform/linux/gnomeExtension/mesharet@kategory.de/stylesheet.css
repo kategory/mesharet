@@ -132,13 +132,37 @@
     color: #FFFFFF;
 }
 
-.mesharet-pill-mode {
+.mesharet-hud-mode-buttons {
+    spacing: 4px;
+}
+
+.mesharet-pill-mode-btn {
+    background-color: #767575;
+    color: #DDDDDD;
+    padding: 2px 8px;
+}
+
+.mesharet-pill-mode-btn:hover {
+    background-color: #9A9999;
+    color: #FFFFFF;
+}
+
+.mesharet-pill-mode-btn-active {
     background-color: #1976E1;
     color: #FFFFFF;
 }
 
-.mesharet-pill-mode:hover {
+.mesharet-pill-mode-btn-active:hover {
     background-color: #1565C0;
+}
+
+.mesharet-hud-tooltip {
+    background-color: #2B2A2A;
+    color: #FFFFFF;
+    border: 1px solid #9A9999;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
 }
 
 .mesharet-pill-about {

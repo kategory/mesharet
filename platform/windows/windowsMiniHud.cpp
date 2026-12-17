@@ -32,6 +32,7 @@
 #endif
 #include <windows.h>
 
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <windowsx.h>
 
@@ -45,20 +46,26 @@ namespace {
 constexpr wchar_t hudWindowClassName[] = L"KategoryMesharetMiniHud";
 
 // Kategory CI color palette (AGENTS.md Section 5.2)
-constexpr COLORREF colorDarkGray = RGB(87, 86, 86);   // #575656
-constexpr COLORREF colorGray80 = RGB(221, 221, 221);  // #DDDDDD
-constexpr COLORREF colorGray60 = RGB(188, 187, 187);  // #BCBBBB
-constexpr COLORREF colorGray40 = RGB(154, 153, 153);  // #9A9999
-constexpr COLORREF colorRed = RGB(227, 6, 19);        // #E30613
-constexpr COLORREF colorGreen = RGB(0, 234, 0);       // #00EA00
-constexpr COLORREF colorOrange = RGB(255, 126, 0);    // #FF7E00
-constexpr COLORREF colorDarkBlue = RGB(25, 118, 225); // #1976E1
-constexpr COLORREF colorWhite = RGB(255, 255, 255);   // #FFFFFF
-constexpr COLORREF colorBlack = RGB(0, 0, 0);         // #000000
+constexpr COLORREF colorDarkGray = RGB(87, 86, 86);        // #575656
+constexpr COLORREF colorInactiveMode = RGB(118, 117, 117); // subtle inactive mode pill
+constexpr COLORREF colorHoverMode = RGB(140, 139, 139);    // hovered inactive mode pill
+constexpr COLORREF colorGray80 = RGB(221, 221, 221);       // #DDDDDD
+constexpr COLORREF colorGray60 = RGB(188, 187, 187);       // #BCBBBB
+constexpr COLORREF colorGray40 = RGB(154, 153, 153);       // #9A9999
+constexpr COLORREF colorRed = RGB(227, 6, 19);             // #E30613
+constexpr COLORREF colorGreen = RGB(0, 234, 0);            // #00EA00
+constexpr COLORREF colorOrange = RGB(255, 126, 0);         // #FF7E00
+constexpr COLORREF colorDarkBlue = RGB(25, 118, 225);      // #1976E1
+constexpr COLORREF colorWhite = RGB(255, 255, 255);        // #FFFFFF
+constexpr COLORREF colorBlack = RGB(0, 0, 0);              // #000000
 
-constexpr int baseHudWidth = 528;
+constexpr int baseHudWidth = 540;
 constexpr int baseHudHeight = 70;
 constexpr int baseBottomMargin = 28;
+
+constexpr UINT_PTR tooltipBaseModeId = 1;
+constexpr UINT_PTR tooltipAboutId = 5;
+constexpr UINT_PTR tooltipStopId = 6;
 
 [[nodiscard]] std::wstring utf8ToWide(std::string_view input) {
     if (input.empty()) {
@@ -107,10 +114,10 @@ WindowsMiniHud::~WindowsMiniHud() {
 }
 
 std::expected<void, std::string>
-WindowsMiniHud::create(std::function<void()> onCycleModeCallback,
+WindowsMiniHud::create(std::function<void(core::DictationMode)> onSelectModeCallback,
                        std::function<void()> onStopCallback,
                        std::function<void()> onShowAboutCallback) {
-    onCycleMode = std::move(onCycleModeCallback);
+    onSelectMode = std::move(onSelectModeCallback);
     onStop = std::move(onStopCallback);
     onShowAbout = std::move(onShowAboutCallback);
 
@@ -142,21 +149,89 @@ WindowsMiniHud::create(std::function<void()> onCycleModeCallback,
     DwmSetWindowAttribute(windowHandle, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPreference,
                           sizeof(cornerPreference));
 
+    initializeTooltips();
     return {};
+}
+
+void WindowsMiniHud::initializeTooltips() {
+    if (windowHandle == nullptr) {
+        return;
+    }
+
+    INITCOMMONCONTROLSEX icc{};
+    icc.dwSize = sizeof(icc);
+    icc.dwICC = ICC_WIN95_CLASSES;
+    InitCommonControlsEx(&icc);
+
+    tooltipHandle = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE, TOOLTIPS_CLASSW, nullptr,
+                                    WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, CW_USEDEFAULT,
+                                    CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, windowHandle,
+                                    nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (tooltipHandle == nullptr) {
+        return;
+    }
+
+    SetWindowPos(tooltipHandle, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SendMessageW(tooltipHandle, TTM_SETDELAYTIME, TTDT_INITIAL, 300);
+    SendMessageW(tooltipHandle, TTM_SETMAXTIPWIDTH, 0, 320);
+
+    auto addTool = [this](UINT_PTR toolId, std::string_view textUtf8) {
+        std::wstring wideText = utf8ToWide(textUtf8);
+        TTTOOLINFOW toolInfo{};
+        toolInfo.cbSize = sizeof(TTTOOLINFOW);
+        toolInfo.uFlags = TTF_SUBCLASS;
+        toolInfo.hwnd = windowHandle;
+        toolInfo.uId = toolId;
+        toolInfo.lpszText = wideText.data();
+        toolInfo.rect = RECT{0, 0, 0, 0};
+        SendMessageW(tooltipHandle, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&toolInfo));
+    };
+
+    for (std::size_t index = 0; index < modeButtons.size(); ++index) {
+        addTool(tooltipBaseModeId + index, core::dictationModeTooltip(modeButtons[index].mode));
+    }
+    addTool(tooltipAboutId, "About Mesharet");
+    addTool(tooltipStopId, "Stop listening (Esc)");
+}
+
+void WindowsMiniHud::updateTooltipRects() {
+    if (tooltipHandle == nullptr || windowHandle == nullptr) {
+        return;
+    }
+
+    auto setToolRect = [this](UINT_PTR toolId, const HitRect& hitRect) {
+        TTTOOLINFOW toolInfo{};
+        toolInfo.cbSize = sizeof(TTTOOLINFOW);
+        toolInfo.hwnd = windowHandle;
+        toolInfo.uId = toolId;
+        toolInfo.rect = RECT{hitRect.left, hitRect.top, hitRect.right, hitRect.bottom};
+        SendMessageW(tooltipHandle, TTM_NEWTOOLRECTW, 0, reinterpret_cast<LPARAM>(&toolInfo));
+    };
+
+    for (std::size_t index = 0; index < modeButtons.size(); ++index) {
+        setToolRect(tooltipBaseModeId + index, modeButtons[index].rect);
+    }
+    setToolRect(tooltipAboutId, aboutButtonRect);
+    setToolRect(tooltipStopId, stopButtonRect);
 }
 
 void WindowsMiniHud::destroy() {
     cancelDrag();
+    if (tooltipHandle != nullptr) {
+        DestroyWindow(tooltipHandle);
+        tooltipHandle = nullptr;
+    }
     if (windowHandle != nullptr) {
         DestroyWindow(windowHandle);
         windowHandle = nullptr;
     }
 }
 
-void WindowsMiniHud::show(HudVisualState state, std::string_view modeBadge,
+void WindowsMiniHud::show(HudVisualState state, core::DictationMode activeMode,
                           std::string_view statusText) {
     visualState = state;
-    modeBadgeText = utf8ToWide(modeBadge);
+    currentMode = activeMode;
     statusLineText = utf8ToWide(statusText);
 
     if (windowHandle == nullptr) {
@@ -168,10 +243,10 @@ void WindowsMiniHud::show(HudVisualState state, std::string_view modeBadge,
     UpdateWindow(windowHandle);
 }
 
-void WindowsMiniHud::update(HudVisualState state, std::string_view modeBadge,
+void WindowsMiniHud::update(HudVisualState state, core::DictationMode activeMode,
                             std::string_view statusText) {
     visualState = state;
-    modeBadgeText = utf8ToWide(modeBadge);
+    currentMode = activeMode;
     statusLineText = utf8ToWide(statusText);
 
     if (windowHandle == nullptr) {
@@ -183,6 +258,8 @@ void WindowsMiniHud::update(HudVisualState state, std::string_view modeBadge,
 
 void WindowsMiniHud::hide() {
     cancelDrag();
+    hoveredMode.reset();
+    mouseTracking = false;
     if (windowHandle != nullptr) {
         ShowWindow(windowHandle, SW_HIDE);
     }
@@ -322,13 +399,16 @@ void WindowsMiniHud::paint() {
     DeleteObject(dotPen);
     DeleteObject(dotBrush);
 
-    modeButtonRect = {};
+    for (auto& button : modeButtons) {
+        button.rect = {};
+    }
     aboutButtonRect = {};
     stopButtonRect = {};
 
     const int pillHeight = scaleDpi(22, dpi);
     const int pillTop = padY + ((topRowHeight - pillHeight) / 2);
     const int gap = scaleDpi(6, dpi);
+    const int modeGap = scaleDpi(4, dpi);
     int rightEdge = width - padX;
 
     HGDIOBJ oldFont = SelectObject(memDc, badgeFont);
@@ -354,15 +434,31 @@ void WindowsMiniHud::paint() {
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         rightEdge = aboutRect.left - gap;
 
-        // Mode pill (clickable, Kategory Dark Blue)
-        const int modeWidth = scaleDpi(108, dpi);
-        RECT modeRect{rightEdge - modeWidth, pillTop, rightEdge, pillTop + pillHeight};
-        modeButtonRect = {modeRect.left, modeRect.top, modeRect.right, modeRect.bottom};
-        drawRoundedPill(memDc, modeRect, pillRadius, colorDarkBlue);
-        SetTextColor(memDc, colorWhite);
-        DrawTextW(memDc, modeBadgeText.c_str(), -1, &modeRect,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        rightEdge = modeRect.left - gap;
+        // Compact single-letter mode buttons: [V] [C] [E] [T] (laid out left-to-right).
+        const int modeButtonWidth = scaleDpi(26, dpi);
+        const int totalModesWidth =
+            static_cast<int>(modeButtons.size()) * modeButtonWidth +
+            static_cast<int>(modeButtons.size() - 1U) * modeGap;
+        int modeLeft = rightEdge - totalModesWidth;
+        for (auto& button : modeButtons) {
+            RECT btnRect{modeLeft, pillTop, modeLeft + modeButtonWidth, pillTop + pillHeight};
+            button.rect = {btnRect.left, btnRect.top, btnRect.right, btnRect.bottom};
+
+            const bool isActive = (button.mode == currentMode);
+            const bool isHovered = (!isActive && hoveredMode == button.mode);
+            const COLORREF fillColor =
+                isActive ? colorDarkBlue : (isHovered ? colorHoverMode : colorInactiveMode);
+            const COLORREF textColor = isActive ? colorWhite : colorGray80;
+
+            drawRoundedPill(memDc, btnRect, pillRadius, fillColor);
+            SetTextColor(memDc, textColor);
+            const std::wstring keyWide = utf8ToWide(core::dictationModeKey(button.mode));
+            DrawTextW(memDc, keyWide.c_str(), -1, &btnRect,
+                      DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+            modeLeft = btnRect.right + modeGap;
+        }
+        rightEdge = (rightEdge - totalModesWidth) - gap;
 
         // Persistent Speech Buffer Indicator pill (non-clickable live status):
         // Kategory Orange when speech is buffered, Dark Blue when AI is processing, Gray when empty.
@@ -386,6 +482,8 @@ void WindowsMiniHud::paint() {
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         rightEdge = speechRect.left - gap;
     }
+
+    updateTooltipRects();
 
     SelectObject(memDc, titleFont);
     SetTextColor(memDc, colorWhite);
@@ -413,9 +511,18 @@ void WindowsMiniHud::paint() {
     EndPaint(windowHandle, &paintStruct);
 }
 
+std::optional<core::DictationMode> WindowsMiniHud::hitTestModeButton(int x, int y) const noexcept {
+    for (const auto& button : modeButtons) {
+        if (pointInHitRect(x, y, button.rect.left, button.rect.top, button.rect.right,
+                           button.rect.bottom)) {
+            return button.mode;
+        }
+    }
+    return std::nullopt;
+}
+
 bool WindowsMiniHud::isOverClickablePill(int x, int y) const noexcept {
-    return pointInHitRect(x, y, modeButtonRect.left, modeButtonRect.top, modeButtonRect.right,
-                          modeButtonRect.bottom) ||
+    return hitTestModeButton(x, y).has_value() ||
            pointInHitRect(x, y, aboutButtonRect.left, aboutButtonRect.top, aboutButtonRect.right,
                           aboutButtonRect.bottom) ||
            pointInHitRect(x, y, stopButtonRect.left, stopButtonRect.top, stopButtonRect.right,
@@ -441,24 +548,53 @@ void WindowsMiniHud::handleLeftButtonDown(int x, int y) {
     SetCapture(windowHandle);
 }
 
-void WindowsMiniHud::handleMouseMove() {
-    if (!dragging || windowHandle == nullptr) {
+void WindowsMiniHud::handleMouseMove(int x, int y) {
+    if (windowHandle == nullptr) {
         return;
     }
 
-    POINT cursorPos{};
-    if (GetCursorPos(&cursorPos) == FALSE) {
+    if (dragging) {
+        POINT cursorPos{};
+        if (GetCursorPos(&cursorPos) == FALSE) {
+            return;
+        }
+
+        const int newX = static_cast<int>(dragStartWindowLeft + (cursorPos.x - dragStartCursorX));
+        const int newY = static_cast<int>(dragStartWindowTop + (cursorPos.y - dragStartCursorY));
+        hasCustomPosition = true;
+        customPosX = newX;
+        customPosY = newY;
+
+        SetWindowPos(windowHandle, HWND_TOPMOST, newX, newY, 0, 0,
+                     SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
         return;
     }
 
-    const int newX = static_cast<int>(dragStartWindowLeft + (cursorPos.x - dragStartCursorX));
-    const int newY = static_cast<int>(dragStartWindowTop + (cursorPos.y - dragStartCursorY));
-    hasCustomPosition = true;
-    customPosX = newX;
-    customPosY = newY;
+    if (!mouseTracking) {
+        TRACKMOUSEEVENT trackEvent{};
+        trackEvent.cbSize = sizeof(TRACKMOUSEEVENT);
+        trackEvent.dwFlags = TME_LEAVE;
+        trackEvent.hwndTrack = windowHandle;
+        if (TrackMouseEvent(&trackEvent) != FALSE) {
+            mouseTracking = true;
+        }
+    }
 
-    SetWindowPos(windowHandle, HWND_TOPMOST, newX, newY, 0, 0,
-                 SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
+    const auto nextHovered = hitTestModeButton(x, y);
+    if (nextHovered != hoveredMode) {
+        hoveredMode = nextHovered;
+        InvalidateRect(windowHandle, nullptr, FALSE);
+    }
+}
+
+void WindowsMiniHud::handleMouseLeave() {
+    mouseTracking = false;
+    if (hoveredMode.has_value()) {
+        hoveredMode.reset();
+        if (windowHandle != nullptr) {
+            InvalidateRect(windowHandle, nullptr, FALSE);
+        }
+    }
 }
 
 void WindowsMiniHud::handleLeftButtonUp(int x, int y) {
@@ -467,10 +603,9 @@ void WindowsMiniHud::handleLeftButtonUp(int x, int y) {
         return;
     }
 
-    if (pointInHitRect(x, y, modeButtonRect.left, modeButtonRect.top, modeButtonRect.right,
-                       modeButtonRect.bottom)) {
-        if (onCycleMode) {
-            onCycleMode();
+    if (const auto clickedMode = hitTestModeButton(x, y); clickedMode.has_value()) {
+        if (onSelectMode) {
+            onSelectMode(*clickedMode);
         }
         return;
     }
@@ -536,7 +671,10 @@ LRESULT CALLBACK WindowsMiniHud::windowProc(HWND hwnd, UINT message, WPARAM wPar
             self->handleLeftButtonDown(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
             return 0;
         case WM_MOUSEMOVE:
-            self->handleMouseMove();
+            self->handleMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            return 0;
+        case WM_MOUSELEAVE:
+            self->handleMouseLeave();
             return 0;
         case WM_LBUTTONUP:
             self->handleLeftButtonUp(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));

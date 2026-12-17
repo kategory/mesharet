@@ -61,7 +61,7 @@ constexpr int hotkeyToggleListeningId = 1;
 
 constexpr UINT wmTrayCallback = WM_APP + 1;
 constexpr UINT wmControlKeyAction = WM_APP + 2;
-constexpr UINT wmHudCycleMode = WM_APP + 3;
+constexpr UINT wmHudSelectMode = WM_APP + 3;
 constexpr UINT wmHudStopListening = WM_APP + 4;
 constexpr UINT wmSpeechDetected = WM_APP + 5;
 constexpr UINT wmSameWindowClick = WM_APP + 6;
@@ -83,12 +83,13 @@ constexpr UINT hideAlertHudDelayMs = 2500;
 constexpr std::uint64_t trayDebounceAfterAutoExitMs = 350;
 
 constexpr UINT menuToggleListeningId = 1001;
-constexpr UINT menuModeRawId = 1002;
-constexpr UINT menuModeProofreadId = 1003;
-constexpr UINT menuModeCommandLineId = 1004;
-constexpr UINT menuExitId = 1005;
-constexpr UINT menuAboutId = 1006;
-constexpr UINT menuConfigId = 1007;
+constexpr UINT menuModeVerbatimId = 1002;
+constexpr UINT menuModeCopyEditId = 1003;
+constexpr UINT menuModeEditorialId = 1004;
+constexpr UINT menuModeCommandLineId = 1005;
+constexpr UINT menuExitId = 1006;
+constexpr UINT menuAboutId = 1007;
+constexpr UINT menuConfigId = 1008;
 
 constexpr int configEditApiKeyId = 2001;
 constexpr int configCheckShowKeyId = 2002;
@@ -378,9 +379,9 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
     }
 
     const auto hudResult = miniHud.create(
-        [this]() {
+        [this](core::DictationMode mode) {
             if (messageWindow != nullptr) {
-                PostMessageW(messageWindow, wmHudCycleMode, 0, 0);
+                PostMessageW(messageWindow, wmHudSelectMode, static_cast<WPARAM>(mode), 0);
             }
         },
         [this]() {
@@ -556,15 +557,18 @@ void WindowsDesktopApp::showTrayContextMenu() {
                             : L"Start Listening (Ctrl+Shift+H)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
-    const bool isRawMode = (controller.currentMode() == core::DictationMode::rawTranscript);
-    const bool isProofreadMode = (controller.currentMode() == core::DictationMode::proofread);
+    const bool isVerbatimMode = (controller.currentMode() == core::DictationMode::verbatim);
+    const bool isCopyEditMode = (controller.currentMode() == core::DictationMode::copyEdit);
+    const bool isEditorialMode = (controller.currentMode() == core::DictationMode::editorial);
     const bool isCliMode = (controller.currentMode() == core::DictationMode::commandLine);
-    AppendMenuW(menu, MF_STRING | (isRawMode ? MF_CHECKED : MF_UNCHECKED), menuModeRawId,
-                L"Mode: Raw Transcript (Voxtral STT only)");
-    AppendMenuW(menu, MF_STRING | (isProofreadMode ? MF_CHECKED : MF_UNCHECKED),
-                menuModeProofreadId, L"Mode: Proofread (Voxtral + Mistral Small 4)");
+    AppendMenuW(menu, MF_STRING | (isVerbatimMode ? MF_CHECKED : MF_UNCHECKED), menuModeVerbatimId,
+                L"Mode: Verbatim (V) - Voxtral STT only");
+    AppendMenuW(menu, MF_STRING | (isCopyEditMode ? MF_CHECKED : MF_UNCHECKED), menuModeCopyEditId,
+                L"Mode: Copy Edit (C) - Grammar & cleanup");
+    AppendMenuW(menu, MF_STRING | (isEditorialMode ? MF_CHECKED : MF_UNCHECKED),
+                menuModeEditorialId, L"Mode: Editorial (E) - Rewrite & fact-check");
     AppendMenuW(menu, MF_STRING | (isCliMode ? MF_CHECKED : MF_UNCHECKED), menuModeCommandLineId,
-                L"Mode: Command Line (Enter inserts only)");
+                L"Mode: Command Line (T) - Linux Bash (Enter held)");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, menuConfigId, L"Configuration...");
@@ -916,8 +920,7 @@ void WindowsDesktopApp::enqueueAudioPipelineJob(bool appendTrailingSpace,
 
     std::string clientError;
     if (!ensureMistralClientReady(clientError)) {
-        miniHud.update(currentHudVisualState(),
-                       core::dictationModeShortLabel(controller.currentMode()), clientError);
+        miniHud.update(currentHudVisualState(), controller.currentMode(), clientError);
         return;
     }
 
@@ -949,7 +952,7 @@ void WindowsDesktopApp::handlePipelineResults() {
         ready.swap(completedResults);
     }
 
-    const std::string_view modeShort = core::dictationModeShortLabel(controller.currentMode());
+    const core::DictationMode activeMode = controller.currentMode();
 
     for (auto& item : ready) {
         const std::size_t previousCount =
@@ -961,9 +964,9 @@ void WindowsDesktopApp::handlePipelineResults() {
         if (!item.result) {
             const std::string errorStatus = "AI error: " + item.result.error();
             if (controller.currentStage() == core::Stage::listening) {
-                miniHud.update(currentHudVisualState(), modeShort, errorStatus);
+                miniHud.update(currentHudVisualState(), activeMode, errorStatus);
             } else {
-                miniHud.show(HudVisualState::clipboardAlert, modeShort, errorStatus);
+                miniHud.show(HudVisualState::clipboardAlert, activeMode, errorStatus);
                 if (messageWindow != nullptr) {
                     SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
                 }
@@ -975,7 +978,7 @@ void WindowsDesktopApp::handlePipelineResults() {
         std::string finalText = item.result->finalText;
         if (finalText.empty()) {
             if (controller.currentStage() == core::Stage::listening) {
-                miniHud.update(currentHudVisualState(), modeShort,
+                miniHud.update(currentHudVisualState(), activeMode,
                                "No speech recognized (listening)");
             }
             updateTrayTooltip();
@@ -999,9 +1002,9 @@ void WindowsDesktopApp::handlePipelineResults() {
                               std::to_string(item.result->transcriptionMs) + " ms)")
                            : copyResult.error();
             if (controller.currentStage() == core::Stage::listening) {
-                miniHud.update(currentHudVisualState(), modeShort, status);
+                miniHud.update(currentHudVisualState(), activeMode, status);
             } else {
-                miniHud.show(HudVisualState::clipboardAlert, modeShort, status);
+                miniHud.show(HudVisualState::clipboardAlert, activeMode, status);
                 if (messageWindow != nullptr) {
                     SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
                 }
@@ -1014,7 +1017,7 @@ void WindowsDesktopApp::handlePipelineResults() {
             finalText.push_back(' ');
         }
         enqueueInjection(std::move(finalText), item.followUpKey);
-        miniHud.update(currentHudVisualState(), modeShort, formatTimingSummary(*item.result));
+        miniHud.update(currentHudVisualState(), activeMode, formatTimingSummary(*item.result));
         updateTrayTooltip();
     }
 }
@@ -1125,7 +1128,7 @@ void WindowsDesktopApp::applyAction(const core::InteractionAction& action) {
         enqueueInjection({}, action.followUpKey);
     }
 
-    const std::string_view modeShort = core::dictationModeShortLabel(controller.currentMode());
+    const core::DictationMode activeMode = controller.currentMode();
     if (action.nextStage == core::Stage::listening) {
         if (keyboardHook == nullptr) {
             std::string initError;
@@ -1169,14 +1172,14 @@ void WindowsDesktopApp::applyAction(const core::InteractionAction& action) {
         }
 
         if (action.hudVisible) {
-            miniHud.show(currentHudVisualState(), modeShort, action.statusMessage);
+            miniHud.show(currentHudVisualState(), activeMode, action.statusMessage);
         }
     } else {
         uninstallStage1Hooks();
         stopLiveAudioCapture();
         targetWindowRoot = nullptr;
         if (action.hudVisible && action.hudTemporaryAlert) {
-            miniHud.show(HudVisualState::clipboardAlert, modeShort, action.statusMessage);
+            miniHud.show(HudVisualState::clipboardAlert, activeMode, action.statusMessage);
             if (messageWindow != nullptr) {
                 SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
             }
@@ -1212,8 +1215,7 @@ void WindowsDesktopApp::startNextInjection() {
         KillTimer(messageWindow, timerRestoreClipboardId);
         const auto firstCharResult = textInjector.sendFirstCharacter(current.fullText);
         if (!firstCharResult) {
-            miniHud.update(currentHudVisualState(),
-                           core::dictationModeShortLabel(controller.currentMode()),
+            miniHud.update(currentHudVisualState(), controller.currentMode(),
                            firstCharResult.error());
             injectionQueue.pop_front();
             if (!injectionQueue.empty()) {
@@ -1241,9 +1243,7 @@ void WindowsDesktopApp::startNextInjection() {
     if (followUpKey != core::FollowUpKey::none) {
         const auto keyResult = textInjector.sendFollowUpKey(followUpKey);
         if (!keyResult) {
-            miniHud.update(currentHudVisualState(),
-                           core::dictationModeShortLabel(controller.currentMode()),
-                           keyResult.error());
+            miniHud.update(currentHudVisualState(), controller.currentMode(), keyResult.error());
         }
     }
 
@@ -1271,9 +1271,7 @@ void WindowsDesktopApp::handlePasteRemainderTimer() {
         const auto pasteResult = textInjector.beginPasteText(messageWindow, current.remainingText);
         current.remainingText.clear();
         if (!pasteResult) {
-            miniHud.update(currentHudVisualState(),
-                           core::dictationModeShortLabel(controller.currentMode()),
-                           pasteResult.error());
+            miniHud.update(currentHudVisualState(), controller.currentMode(), pasteResult.error());
             injectionQueue.pop_front();
             if (!injectionQueue.empty()) {
                 SetTimer(messageWindow, timerNextInjectionId, nextInjectionDelayMs, nullptr);
@@ -1301,8 +1299,7 @@ void WindowsDesktopApp::handleFollowUpTimer() {
         if (followUpKey != core::FollowUpKey::none) {
             const auto keyResult = textInjector.sendFollowUpKey(followUpKey);
             if (!keyResult) {
-                miniHud.update(currentHudVisualState(),
-                               core::dictationModeShortLabel(controller.currentMode()),
+                miniHud.update(currentHudVisualState(), controller.currentMode(),
                                keyResult.error());
             }
         }
@@ -1434,8 +1431,9 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                 self->applyAction(self->controller.handleWindowSwitch(self->isPipelineBusy()));
             }
             return 0;
-        case wmHudCycleMode:
-            self->applyAction(self->controller.cycleMode());
+        case wmHudSelectMode:
+            self->applyAction(
+                self->controller.setMode(static_cast<core::DictationMode>(wParam)));
             return 0;
         case wmHudStopListening:
             self->applyAction(self->controller.exitListening());
@@ -1448,11 +1446,14 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                 case menuToggleListeningId:
                     self->applyAction(self->controller.toggleListening());
                     return 0;
-                case menuModeRawId:
-                    self->applyAction(self->controller.setMode(core::DictationMode::rawTranscript));
+                case menuModeVerbatimId:
+                    self->applyAction(self->controller.setMode(core::DictationMode::verbatim));
                     return 0;
-                case menuModeProofreadId:
-                    self->applyAction(self->controller.setMode(core::DictationMode::proofread));
+                case menuModeCopyEditId:
+                    self->applyAction(self->controller.setMode(core::DictationMode::copyEdit));
+                    return 0;
+                case menuModeEditorialId:
+                    self->applyAction(self->controller.setMode(core::DictationMode::editorial));
                     return 0;
                 case menuModeCommandLineId:
                     self->applyAction(self->controller.setMode(core::DictationMode::commandLine));

@@ -32,8 +32,8 @@ namespace mesharet::platform {
 struct LinuxHudSnapshot {
     std::string stage{"idle"};
     std::string hudState{"listeningFree"};
-    std::string modeId{"proofread"};
-    std::string modeBadge{"P - Proofread"};
+    std::string modeId{"copyEdit"};
+    std::string modeBadge{"C - Copy Edit"};
     std::string statusText{"Idle"};
     bool hasSpeech{false};
     bool processing{false};

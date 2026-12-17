@@ -18,6 +18,7 @@
 
 #include "core/interactionModel.hpp"
 
+#include <cctype>
 #include <utility>
 
 namespace mesharet::core {
@@ -31,14 +32,54 @@ namespace {
     return "Listening (speak to buffer, or type & navigate freely)";
 }
 
+[[nodiscard]] bool equalsIgnoreCaseAscii(std::string_view left, std::string_view right) noexcept {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        const unsigned char a = static_cast<unsigned char>(left[index]);
+        const unsigned char b = static_cast<unsigned char>(right[index]);
+        if (std::tolower(a) != std::tolower(b)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
+
+std::string_view dictationModeId(DictationMode mode) noexcept {
+    switch (mode) {
+        case DictationMode::verbatim:
+            return "verbatim";
+        case DictationMode::copyEdit:
+            return "copyEdit";
+        case DictationMode::editorial:
+            return "editorial";
+        case DictationMode::commandLine:
+            return "commandLine";
+    }
+    return "copyEdit";
+}
+
+std::string_view dictationModeKey(DictationMode mode) noexcept {
+    switch (mode) {
+        case DictationMode::verbatim:
+            return "V";
+        case DictationMode::copyEdit:
+            return "C";
+        case DictationMode::editorial:
+            return "E";
+        case DictationMode::commandLine:
+            return "T";
+    }
+    return "C";
+}
 
 std::string_view dictationModeLabel(DictationMode mode) noexcept {
     switch (mode) {
-        case DictationMode::rawTranscript:
-            return "Raw Transcript";
-        case DictationMode::proofread:
-            return "Proofread";
+        case DictationMode::verbatim:
+            return "Verbatim";
         case DictationMode::copyEdit:
             return "Copy Edit";
         case DictationMode::editorial:
@@ -46,15 +87,13 @@ std::string_view dictationModeLabel(DictationMode mode) noexcept {
         case DictationMode::commandLine:
             return "Command Line";
     }
-    return "Proofread";
+    return "Copy Edit";
 }
 
 std::string_view dictationModeShortLabel(DictationMode mode) noexcept {
     switch (mode) {
-        case DictationMode::rawTranscript:
-            return "R - Raw";
-        case DictationMode::proofread:
-            return "P - Proofread";
+        case DictationMode::verbatim:
+            return "V - Verbatim";
         case DictationMode::copyEdit:
             return "C - Copy Edit";
         case DictationMode::editorial:
@@ -62,7 +101,41 @@ std::string_view dictationModeShortLabel(DictationMode mode) noexcept {
         case DictationMode::commandLine:
             return "T - Terminal";
     }
-    return "P - Proofread";
+    return "C - Copy Edit";
+}
+
+std::string_view dictationModeTooltip(DictationMode mode) noexcept {
+    switch (mode) {
+        case DictationMode::verbatim:
+            return "Verbatim (STT only, no LLM)";
+        case DictationMode::copyEdit:
+            return "Copy Edit (Spelling, grammar & cleanup)";
+        case DictationMode::editorial:
+            return "Editorial (Rewrite, meta-instructions & fact-check)";
+        case DictationMode::commandLine:
+            return "Command Line (Linux Bash only, Enter held)";
+    }
+    return "Copy Edit (Spelling, grammar & cleanup)";
+}
+
+std::optional<DictationMode> parseDictationModeId(std::string_view id) noexcept {
+    if (equalsIgnoreCaseAscii(id, "verbatim") || equalsIgnoreCaseAscii(id, "raw") ||
+        equalsIgnoreCaseAscii(id, "rawTranscript") || equalsIgnoreCaseAscii(id, "v")) {
+        return DictationMode::verbatim;
+    }
+    if (equalsIgnoreCaseAscii(id, "copyEdit") || equalsIgnoreCaseAscii(id, "copy-edit") ||
+        equalsIgnoreCaseAscii(id, "proofread") || equalsIgnoreCaseAscii(id, "c")) {
+        return DictationMode::copyEdit;
+    }
+    if (equalsIgnoreCaseAscii(id, "editorial") || equalsIgnoreCaseAscii(id, "e")) {
+        return DictationMode::editorial;
+    }
+    if (equalsIgnoreCaseAscii(id, "commandLine") || equalsIgnoreCaseAscii(id, "command-line") ||
+        equalsIgnoreCaseAscii(id, "terminal") || equalsIgnoreCaseAscii(id, "bash") ||
+        equalsIgnoreCaseAscii(id, "cli") || equalsIgnoreCaseAscii(id, "t")) {
+        return DictationMode::commandLine;
+    }
+    return std::nullopt;
 }
 
 bool modePassesEnterThroughByDefault(DictationMode mode) noexcept {
@@ -175,24 +248,22 @@ InteractionAction InteractionController::setMode(DictationMode nextMode) {
         .nextStage = stage,
         .hasSpeechAfter = speechPending,
         .hudVisible = (stage == Stage::listening),
-        .statusMessage = std::string{"Mode: "} + std::string{dictationModeLabel(mode)},
+        .statusMessage = std::string{"Mode: "} + std::string{dictationModeTooltip(mode)},
     };
 }
 
 InteractionAction InteractionController::cycleMode() {
     switch (mode) {
-        case DictationMode::rawTranscript:
-            return setMode(DictationMode::proofread);
-        case DictationMode::proofread:
-            return setMode(DictationMode::commandLine);
+        case DictationMode::verbatim:
+            return setMode(DictationMode::copyEdit);
         case DictationMode::copyEdit:
             return setMode(DictationMode::editorial);
         case DictationMode::editorial:
             return setMode(DictationMode::commandLine);
         case DictationMode::commandLine:
-            return setMode(DictationMode::rawTranscript);
+            return setMode(DictationMode::verbatim);
     }
-    return setMode(DictationMode::proofread);
+    return setMode(DictationMode::copyEdit);
 }
 
 InteractionAction InteractionController::handleControlKey(ControlKey key) {

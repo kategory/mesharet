@@ -70,7 +70,7 @@ private:
     struct PipelineJob {
         std::uint64_t generation{0};
         HWND__* targetWindowRoot{nullptr};
-        core::DictationMode mode{core::DictationMode::proofread};
+        core::DictationMode mode{core::DictationMode::copyEdit};
         std::shared_ptr<core::MistralClient> client;
         std::vector<std::byte> wavBytes;
         bool appendTrailingSpace{false};

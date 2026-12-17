@@ -97,11 +97,11 @@ In CLI/terminal mode, `Enter` defaults to **inserting text only** without passin
 
 ## 4. Modes & Configurability
 
-* **Lean Out-of-the-Box Set (Core Modes):**
-  1. **Raw Transcript (`R - Raw`):** Fast speech-to-text transcription without LLM revision.
-  2. **Proofread (`P - Proofread`):** Transcription + LLM spelling, punctuation, and grammar correction (preserving exact spoken language and wording).
-  3. **Copy Edit (`C - Copy Edit`) / Editorial (`E - Editorial`):** Planned deeper stylistic and substantive revision modes.
-  4. **Command Line (`T - Terminal`):** Context-aware transcription for shell commands, flags, and file paths (`Enter` inserts without executing).
+* **Lean Out-of-the-Box Set (4 Core Modes):**
+  1. **Verbatim (`V`):** Unmodified speech-to-text transcription (`voxtral-mini-transcribe-3-0`, no LLM).
+  2. **Copy Edit (`C`, default):** Spelling, capitalization, punctuation (omitting trailing periods on non-sentence fragments/list items), grammar, duplicate-word & obvious hesitation-filler removal while preserving the speaker's natural voice, tone, and level of formality.
+  3. **Editorial (`E`):** Deep editorial rewriting, spoken inline meta-instructions (e.g., audience/register framing removed from the output), and fact-checking / knowledge completion.
+  4. **Command Line (`T`):** Linux Bash command-line syntax only (`Enter` inserts without executing).
 * **Extensible Profile System:**
   * Users can create any number of custom modes (e.g., *PowerShell*, *Bash with personal voice aliases*, *Translation*).
   * Each mode configures: name/shortcut label, system prompt, model choice (fast vs. thorough), `Enter` behavior (pass-through vs. insert-only), and keybinding.
@@ -138,10 +138,10 @@ To support scattered spreadsheet cell navigation while strictly preventing misdi
 * **Display Elements:**
   * Clear state indicator distinguishing **Speech Ready**, **Listening (free typing/navigation)**, *Processing/Pipeline*, and temporary **Clipboard Alert** states.
   * Persistent **Speech Buffer Indicator pill** (kept in production): glows **Kategory Orange (`#FF7E00`)** whenever uncommitted speech/audio is buffered (`hasSpeech == true`), and stays **neutral Gray (`#9A9999`)** when empty (`hasSpeech == false`)—so the user immediately sees after a pause whether they are mid-utterance.
-  * Active mode (name and/or shortcut label, e.g., `R – Raw`, `T – Terminal`).
+  * Compact single-letter mode buttons (`V`, `C`, `E`, `T`) with non-focus-stealing hover tooltips showing each mode's full name and behavior.
   * Brief status alerts (e.g., clipboard fallback notifications).
 * **Mouse Interaction:**
-  * Clicking the active mode switches/selects modes directly without stealing focus.
+  * Clicking any mode button (`V`, `C`, `E`, `T`) switches directly to that mode without stealing focus.
   * Clicking `Esc` exits Stage 1 without stealing focus.
   * A gear icon opens the settings (planned).
 * Returning to **Stage 0** hides the Mini-HUD completely (after a brief 2.5 s display if a clipboard-rescue alert was triggered).

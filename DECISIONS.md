@@ -137,6 +137,22 @@ Moving from Milestone 2's simulated-speech prototype to live end-to-end dictatio
 
 ---
 
+## ADR-007: Four-Mode Model-Pair Registry, Embedded Markdown Prompts (`prompts/*.md`) & Compact HUD Mode Buttons (`V C E T`)
+
+* **Date:** 2026-12-17
+* **Status:** Accepted
+
+### Context
+Real-world dictation testing showed that separating `Proofread` and `Copy Edit` was too narrow and hard to explain, whereas longer editorial and command-line system prompts became cumbersome to read and maintain as C++ string literals. Meanwhile, displaying full mode labels (`P - Proofread`, `C - Copy Edit`) on the Mini-HUD consumed excessive horizontal width and forced multi-click cycling.
+
+### Decision
+1. **Four Built-In Modes (`DictationMode`):** Consolidate to `Verbatim` (`V`, STT only, no LLM), `Copy Edit` (`C`, default — spelling/capitalization/punctuation/grammar + duplicate/obvious-filler removal preserving voice & formality), `Editorial` (`E` — substantive rewriting, inline spoken meta-instructions, and fact-checking), and `Command Line` (`T` — Linux Bash syntax only, `Enter` held back).
+2. **Per-Mode `ModelPair` & Data-Driven Registry (`core/aiConfig.{hpp,cpp}`):** Every mode carries its own `ModelPair` (`transcriptionModel`, `revisionModel`, `reasoningEffort`) inside `PipelineConfig::modes` (`std::vector<ModeProfile>`), pairing `voxtral-mini-transcribe-3-0` with `mistral-small-2603` (`reasoning_effort: "none"`) for `Copy Edit` & `Command Line` and `mistral-large-4-0` (`reasoning_effort: "low"`) for `Editorial`. This structure directly supports future per-mode `config.json` overrides and user-defined custom modes.
+3. **Human-Readable Markdown Prompts (`prompts/*.md`) Embedded at Build Time:** Author system prompts as formatted Markdown files (`prompts/copyEdit.md`, `prompts/editorial.md`, `prompts/commandLine.md`) and embed them via pure CMake (`cmake/embedPrompts.cmake`) into `${CMAKE_BINARY_DIR}/generated/core/embeddedPrompts.hpp` (stripping each file's leading SPDX/GPL HTML comment block so license headers stay in source control without spending LLM tokens). Binaries remain self-contained and rebuild automatically when any prompt `.md` changes.
+4. **Compact HUD Mode Buttons (`V` `C` `E` `T`) with Hover Tooltips:** Both Windows (`WindowsMiniHud` using non-focus-stealing Win32 `TOOLTIPS_CLASSW`) and GNOME Shell (`extension.js` using a non-focus-stealing `St.Label` tooltip) expose direct single-click `V C E T` buttons with full descriptive tooltips on mouse hover.
+
+---
+
 ## ADR-007: Linux Wayland GNOME Architecture (`evdev`/`uinput` + `sd-bus` Daemon + Thin GNOME Shell Extension + `libcurl`)
 
 * **Date:** 2026-12-14

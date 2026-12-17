@@ -18,7 +18,9 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -30,8 +32,7 @@ enum class Stage : std::uint8_t {
 };
 
 enum class DictationMode : std::uint8_t {
-    rawTranscript,
-    proofread,
+    verbatim,
     copyEdit,
     editorial,
     commandLine,
@@ -62,7 +63,7 @@ enum class FollowUpKey : std::uint8_t {
 };
 
 struct InteractionConfig {
-    DictationMode initialMode{DictationMode::proofread};
+    DictationMode initialMode{DictationMode::copyEdit};
     bool doubleEnterSafety{false};
 };
 
@@ -82,8 +83,21 @@ struct InteractionAction {
     std::string statusMessage{};
 };
 
+[[nodiscard]] constexpr std::array<DictationMode, 4> allBuiltInDictationModes() noexcept {
+    return {
+        DictationMode::verbatim,
+        DictationMode::copyEdit,
+        DictationMode::editorial,
+        DictationMode::commandLine,
+    };
+}
+
+[[nodiscard]] std::string_view dictationModeId(DictationMode mode) noexcept;
+[[nodiscard]] std::string_view dictationModeKey(DictationMode mode) noexcept;
 [[nodiscard]] std::string_view dictationModeLabel(DictationMode mode) noexcept;
 [[nodiscard]] std::string_view dictationModeShortLabel(DictationMode mode) noexcept;
+[[nodiscard]] std::string_view dictationModeTooltip(DictationMode mode) noexcept;
+[[nodiscard]] std::optional<DictationMode> parseDictationModeId(std::string_view id) noexcept;
 [[nodiscard]] bool modePassesEnterThroughByDefault(DictationMode mode) noexcept;
 
 class InteractionController {
@@ -112,7 +126,7 @@ public:
 private:
     InteractionConfig interactionConfig;
     Stage stage{Stage::idle};
-    DictationMode mode{DictationMode::proofread};
+    DictationMode mode{DictationMode::copyEdit};
     bool speechPending{false};
     bool awaitingSecondEnter{false};
 };

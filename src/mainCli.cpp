@@ -46,31 +46,29 @@ void printUsage() {
     std::println("Usage:");
     std::println("  mesharet-cli                                   Print greeting");
     std::println("  mesharet-cli --version                         Show version and license notice");
-    std::println("  mesharet-cli --models                          Show active model defaults");
+    std::println("  mesharet-cli --models                          Show per-mode model pairs");
     std::println("  mesharet-cli --record [--mode <mode>]          Record mic in RAM until Enter");
     std::println("  mesharet-cli --transcribe <file.wav> [--mode <mode>]");
     std::println("  mesharet-cli --test-llm <text> [--mode <mode>] Test revision LLM on text");
     std::println("");
-    std::println("Modes: raw | proofread (default) | copyedit | editorial | terminal");
-    std::println("Configured STT model: {}", config.models.transcriptionModel);
-    std::println("Configured LLM model: {} (reasoning_effort={})", config.models.revisionModel,
-                 config.models.revisionReasoningEffort);
+    std::println("Modes: verbatim | copyedit (default) | editorial | terminal");
+    for (const auto& profile : config.allProfiles()) {
+        if (profile.useRevisionLlm) {
+            std::println("  [{}] {:13} STT={}, LLM={} (reasoning_effort={})", profile.key,
+                         profile.label, profile.models.transcriptionModel,
+                         profile.models.revisionModel, profile.models.reasoningEffort);
+        } else {
+            std::println("  [{}] {:13} STT={}, LLM=none", profile.key, profile.label,
+                         profile.models.transcriptionModel);
+        }
+    }
 }
 
 [[nodiscard]] mesharet::core::DictationMode parseModeArg(std::string_view value) {
-    if (value == "raw") {
-        return mesharet::core::DictationMode::rawTranscript;
+    if (const auto parsed = mesharet::core::parseDictationModeId(value); parsed.has_value()) {
+        return *parsed;
     }
-    if (value == "copyedit" || value == "copyEdit") {
-        return mesharet::core::DictationMode::copyEdit;
-    }
-    if (value == "editorial") {
-        return mesharet::core::DictationMode::editorial;
-    }
-    if (value == "terminal" || value == "cli" || value == "commandLine") {
-        return mesharet::core::DictationMode::commandLine;
-    }
-    return mesharet::core::DictationMode::proofread;
+    return mesharet::core::DictationMode::copyEdit;
 }
 
 [[nodiscard]] std::expected<std::vector<std::byte>, std::string>
@@ -192,6 +190,10 @@ readBinaryFile(const std::string& path) {
     const auto httpClient = mesharet::platform::createHttpClient();
     mesharet::core::MistralClient mistral(*httpClient, *apiKey);
     const auto profile = mistral.config().profileFor(mode);
+    if (!profile.useRevisionLlm) {
+        std::println("{}", inputText);
+        return EXIT_SUCCESS;
+    }
     const auto revised = mistral.reviseTranscript(inputText, profile);
     if (!revised) {
         std::println(stderr, "Error: {}", revised.error());
@@ -222,7 +224,7 @@ int main(int argc, char** argv) {
             return EXIT_SUCCESS;
         }
 
-        mesharet::core::DictationMode mode = mesharet::core::DictationMode::proofread;
+        mesharet::core::DictationMode mode = mesharet::core::DictationMode::copyEdit;
         std::string command;
         std::string commandArg;
 
@@ -238,10 +240,17 @@ int main(int argc, char** argv) {
             }
             if (arg == "--models") {
                 const mesharet::core::PipelineConfig config;
-                std::println("Transcription model: {}", config.models.transcriptionModel);
-                std::println("Revision model:      {}", config.models.revisionModel);
-                std::println("Reasoning effort:    {}", config.models.revisionReasoningEffort);
-                std::println("API base URL:        {}", config.models.apiBaseUrl);
+                std::println("API base URL: {}", config.api.apiBaseUrl);
+                for (const auto& profile : config.allProfiles()) {
+                    if (profile.useRevisionLlm) {
+                        std::println("  [{}] {:13} STT={}, LLM={} (reasoning_effort={})",
+                                     profile.key, profile.label, profile.models.transcriptionModel,
+                                     profile.models.revisionModel, profile.models.reasoningEffort);
+                    } else {
+                        std::println("  [{}] {:13} STT={}, LLM=none", profile.key, profile.label,
+                                     profile.models.transcriptionModel);
+                    }
+                }
                 return EXIT_SUCCESS;
             }
             if (arg == "--mode" && index + 1 < argc) {

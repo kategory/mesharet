@@ -104,38 +104,11 @@ constexpr auto hideAlertHudDelay = std::chrono::milliseconds(2500);
 }
 
 [[nodiscard]] std::string modeToId(core::DictationMode mode) {
-    switch (mode) {
-        case core::DictationMode::rawTranscript:
-            return "raw";
-        case core::DictationMode::proofread:
-            return "proofread";
-        case core::DictationMode::copyEdit:
-            return "copyEdit";
-        case core::DictationMode::editorial:
-            return "editorial";
-        case core::DictationMode::commandLine:
-            return "commandLine";
-    }
-    return "proofread";
+    return std::string{core::dictationModeId(mode)};
 }
 
 [[nodiscard]] std::optional<core::DictationMode> parseModeId(std::string_view id) {
-    if (id == "raw" || id == "rawTranscript") {
-        return core::DictationMode::rawTranscript;
-    }
-    if (id == "proofread") {
-        return core::DictationMode::proofread;
-    }
-    if (id == "copyedit" || id == "copyEdit") {
-        return core::DictationMode::copyEdit;
-    }
-    if (id == "editorial") {
-        return core::DictationMode::editorial;
-    }
-    if (id == "terminal" || id == "commandLine" || id == "cli") {
-        return core::DictationMode::commandLine;
-    }
-    return std::nullopt;
+    return core::parseDictationModeId(id);
 }
 
 [[nodiscard]] std::string formatTimingSummary(const core::DictationResult& result) {
@@ -721,11 +694,8 @@ void LinuxDesktopApp::handleReservedAltLetter(char lowerLetter) {
     }
 
     switch (lowerLetter) {
-        case 'r':
-            applyAction(controller.setMode(core::DictationMode::rawTranscript));
-            break;
-        case 'p':
-            applyAction(controller.setMode(core::DictationMode::proofread));
+        case 'v':
+            applyAction(controller.setMode(core::DictationMode::verbatim));
             break;
         case 'c':
             applyAction(controller.setMode(core::DictationMode::copyEdit));

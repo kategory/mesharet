@@ -129,8 +129,8 @@ export default class MesharetExtension extends Extension {
         this._state = {
             stage: 'idle',
             hudState: 'listeningFree',
-            modeId: 'proofread',
-            modeBadge: 'P - Proofread',
+            modeId: 'copyEdit',
+            modeBadge: 'C - Copy Edit',
             statusText: 'Idle',
             hasSpeech: false,
             processing: false,
@@ -201,6 +201,12 @@ export default class MesharetExtension extends Extension {
             this._shellBridgeExported = null;
         }
 
+        if (this._hudTooltip) {
+            Main.layoutManager.uiGroup.remove_child(this._hudTooltip);
+            this._hudTooltip.destroy();
+            this._hudTooltip = null;
+        }
+
         if (this._hud) {
             Main.layoutManager.uiGroup.remove_child(this._hud);
             this._hud.destroy();
@@ -255,9 +261,10 @@ export default class MesharetExtension extends Extension {
 
         this._modeMenuItems = new Map();
         const modeEntries = [
-            ['raw', 'Mode: Raw Transcript (Voxtral STT only)'],
-            ['proofread', 'Mode: Proofread (Voxtral + Mistral Small 4)'],
-            ['commandLine', 'Mode: Command Line (Enter inserts only)'],
+            ['verbatim', 'Mode: Verbatim (V) - Voxtral STT only'],
+            ['copyEdit', 'Mode: Copy Edit (C) - Grammar & cleanup'],
+            ['editorial', 'Mode: Editorial (E) - Rewrite & fact-check'],
+            ['commandLine', 'Mode: Command Line (T) - Linux Bash (Enter held)'],
         ];
         for (const [modeId, label] of modeEntries) {
             const item = new PopupMenu.PopupMenuItem(label);
@@ -339,19 +346,65 @@ export default class MesharetExtension extends Extension {
             y_align: Clutter.ActorAlign.CENTER,
         });
 
-        this._modePill = new St.Label({
-            text: 'P - Proofread',
-            style_class: 'mesharet-pill mesharet-pill-mode',
-            reactive: true,
+        this._hudTooltip = new St.Label({
+            text: '',
+            style_class: 'mesharet-hud-tooltip',
+            visible: false,
+            reactive: false,
             can_focus: false,
-            track_hover: true,
+        });
+        Main.layoutManager.uiGroup.add_child(this._hudTooltip);
+
+        const attachTooltip = (actor, tooltipText) => {
+            actor.connect('notify::hover', () => {
+                if (!this._hudTooltip) {
+                    return;
+                }
+                if (actor.hover && this._hud?.visible) {
+                    this._hudTooltip.text = tooltipText;
+                    const [actorX, actorY] = actor.get_transformed_position();
+                    const [actorW] = actor.get_transformed_size();
+                    const [, tipW] = this._hudTooltip.get_preferred_width(-1);
+                    const [, tipH] = this._hudTooltip.get_preferred_height(tipW);
+                    const tipX = Math.round(actorX + (actorW - tipW) / 2);
+                    const tipY = Math.round(Math.max(4, actorY - tipH - 6));
+                    this._hudTooltip.set_position(tipX, tipY);
+                    this._hudTooltip.visible = true;
+                } else {
+                    this._hudTooltip.visible = false;
+                }
+            });
+        };
+
+        this._modeButtons = new Map();
+        const hudModeSpecs = [
+            ['verbatim', 'V', 'Verbatim (STT only, no LLM)'],
+            ['copyEdit', 'C', 'Copy Edit (Spelling, grammar & cleanup)'],
+            ['editorial', 'E', 'Editorial (Rewrite, meta-instructions & fact-check)'],
+            ['commandLine', 'T', 'Command Line (Linux Bash only, Enter held)'],
+        ];
+        this._modeButtonsBox = new St.BoxLayout({
+            style_class: 'mesharet-hud-mode-buttons',
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._modePill.connect('button-press-event', () => Clutter.EVENT_STOP);
-        this._modePill.connect('button-release-event', () => {
-            this._callDaemon('CycleMode');
-            return Clutter.EVENT_STOP;
-        });
+        for (const [modeId, letter, tooltipText] of hudModeSpecs) {
+            const btn = new St.Label({
+                text: letter,
+                style_class: 'mesharet-pill mesharet-pill-mode-btn',
+                reactive: true,
+                can_focus: false,
+                track_hover: true,
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            btn.connect('button-press-event', () => Clutter.EVENT_STOP);
+            btn.connect('button-release-event', () => {
+                this._callDaemon('SetMode', modeId);
+                return Clutter.EVENT_STOP;
+            });
+            attachTooltip(btn, tooltipText);
+            this._modeButtonsBox.add_child(btn);
+            this._modeButtons.set(modeId, btn);
+        }
 
         this._aboutPill = new St.Label({
             text: 'i',
@@ -366,6 +419,7 @@ export default class MesharetExtension extends Extension {
             this._showAboutDialog();
             return Clutter.EVENT_STOP;
         });
+        attachTooltip(this._aboutPill, 'About Mesharet');
 
         this._stopPill = new St.Label({
             text: 'Esc',
@@ -380,9 +434,10 @@ export default class MesharetExtension extends Extension {
             this._callDaemon('StopListening');
             return Clutter.EVENT_STOP;
         });
+        attachTooltip(this._stopPill, 'Stop listening (Esc)');
 
         this._hudPillsBox.add_child(this._speechPill);
-        this._hudPillsBox.add_child(this._modePill);
+        this._hudPillsBox.add_child(this._modeButtonsBox);
         this._hudPillsBox.add_child(this._aboutPill);
         this._hudPillsBox.add_child(this._stopPill);
 
@@ -878,6 +933,9 @@ export default class MesharetExtension extends Extension {
         if (!this._state.hudVisible || !this._daemonConnected) {
             this._stopHudDrag();
             this._hud.visible = false;
+            if (this._hudTooltip) {
+                this._hudTooltip.visible = false;
+            }
             if (this._pointerOverHud) {
                 this._pointerOverHud = false;
                 this._callDaemon('NotifyHudPointerState', false);
@@ -924,7 +982,15 @@ export default class MesharetExtension extends Extension {
             this._hudPillsBox.visible = true;
         }
 
-        this._modePill.text = this._state.modeBadge;
+        if (this._modeButtons) {
+            for (const [modeId, btn] of this._modeButtons.entries()) {
+                if (modeId === this._state.modeId) {
+                    btn.add_style_class_name('mesharet-pill-mode-btn-active');
+                } else {
+                    btn.remove_style_class_name('mesharet-pill-mode-btn-active');
+                }
+            }
+        }
         this._hudStatus.text = this._state.statusText;
 
         const wasHidden = !this._hud.visible;

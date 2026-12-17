@@ -18,9 +18,13 @@
 
 #pragma once
 
+#include "core/interactionModel.hpp"
+
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -46,26 +50,18 @@ public:
     WindowsMiniHud& operator=(WindowsMiniHud&&) = delete;
 
     [[nodiscard]] std::expected<void, std::string>
-    create(std::function<void()> onCycleModeCallback, std::function<void()> onStopCallback,
-           std::function<void()> onShowAboutCallback = {});
+    create(std::function<void(core::DictationMode)> onSelectModeCallback,
+           std::function<void()> onStopCallback, std::function<void()> onShowAboutCallback = {});
     void destroy();
 
-    void show(HudVisualState state, std::string_view modeBadge, std::string_view statusText);
-    void update(HudVisualState state, std::string_view modeBadge, std::string_view statusText);
+    void show(HudVisualState state, core::DictationMode activeMode, std::string_view statusText);
+    void update(HudVisualState state, core::DictationMode activeMode, std::string_view statusText);
     void hide();
 
     [[nodiscard]] HWND__* handle() const noexcept;
     [[nodiscard]] bool containsScreenPoint(long screenX, long screenY) const;
 
 private:
-    HWND__* windowHandle{nullptr};
-    HudVisualState visualState{HudVisualState::listeningFree};
-    std::wstring modeBadgeText{L"P - Proofread"};
-    std::wstring statusLineText{L"Listening"};
-    std::function<void()> onCycleMode;
-    std::function<void()> onStop;
-    std::function<void()> onShowAbout;
-
     struct HitRect {
         long left{0};
         long top{0};
@@ -73,9 +69,31 @@ private:
         long bottom{0};
     };
 
-    HitRect modeButtonRect{};
+    struct ModeButton {
+        core::DictationMode mode{core::DictationMode::copyEdit};
+        HitRect rect{};
+    };
+
+    HWND__* windowHandle{nullptr};
+    HWND__* tooltipHandle{nullptr};
+    HudVisualState visualState{HudVisualState::listeningFree};
+    core::DictationMode currentMode{core::DictationMode::copyEdit};
+    std::wstring statusLineText{L"Listening"};
+    std::function<void(core::DictationMode)> onSelectMode;
+    std::function<void()> onStop;
+    std::function<void()> onShowAbout;
+
+    std::array<ModeButton, 4> modeButtons{{
+        ModeButton{.mode = core::DictationMode::verbatim},
+        ModeButton{.mode = core::DictationMode::copyEdit},
+        ModeButton{.mode = core::DictationMode::editorial},
+        ModeButton{.mode = core::DictationMode::commandLine},
+    }};
     HitRect aboutButtonRect{};
     HitRect stopButtonRect{};
+
+    std::optional<core::DictationMode> hoveredMode;
+    bool mouseTracking{false};
 
     bool hasCustomPosition{false};
     int customPosX{0};
@@ -86,12 +104,16 @@ private:
     long dragStartWindowLeft{0};
     long dragStartWindowTop{0};
 
+    void initializeTooltips();
+    void updateTooltipRects();
     void positionOnForegroundMonitor();
     void paint();
     void handleLeftButtonDown(int x, int y);
-    void handleMouseMove();
+    void handleMouseMove(int x, int y);
+    void handleMouseLeave();
     void handleLeftButtonUp(int x, int y);
     void cancelDrag();
+    [[nodiscard]] std::optional<core::DictationMode> hitTestModeButton(int x, int y) const noexcept;
     [[nodiscard]] bool isOverClickablePill(int x, int y) const noexcept;
 
     static long long __stdcall windowProc(HWND__* hwnd, unsigned int message,

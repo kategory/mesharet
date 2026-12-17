@@ -26,6 +26,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Four-Mode Architecture (`Verbatim`, `Copy Edit`, `Editorial`, `Command Line`), Markdown System Prompts & Compact HUD Buttons (`prompts/*.md`, `cmake/embedPrompts.cmake`, `core/aiConfig.*`, `core/interactionModel.*`, `core/mistralClient.*`, `platform/windows/windowsMiniHud.*`, `platform/windows/windowsDesktopApp.*`, `platform/linux/`, `src/mainCli.cpp`, `tests/testCore.cpp`, `DECISIONS.md`)**:
+  - Consolidated modes into four clear tiers: **`Verbatim` (`V`)** (STT only via `voxtral-mini-transcribe-3-0`, no LLM), **`Copy Edit` (`C`, default)** (merges and replaces `Proofread`; spelling/capitalization/punctuation, non-sentence trailing-period omission, grammar, duplicate-word & obvious hesitation-filler removal while preserving natural voice/formality), **`Editorial` (`E`)** (deep rewriting, spoken inline meta-instructions, and fact-checking/knowledge lookup), and **`Command Line` (`T`)** (Linux Bash syntax only, `Enter` held back).
+  - Introduced per-mode `ModelPair` configuration (`transcriptionModel`, `revisionModel`, `reasoningEffort`) and a data-driven `PipelineConfig::modes` registry (`std::vector<ModeProfile>`) preparing for future per-mode `config.json` overrides and user-defined custom modes (`Copy Edit` & `Command Line` use `mistral-small-2603` with `reasoning_effort: "none"`; `Editorial` uses `mistral-large-4-0` with `reasoning_effort: "low"`).
+  - Stored system prompts as human-readable Markdown files under `prompts/` (`prompts/copyEdit.md`, `prompts/editorial.md`, `prompts/commandLine.md`) and added pure-CMake build-time embedding (`cmake/embedPrompts.cmake` → `generated/core/embeddedPrompts.hpp`) stripping leading SPDX/GPL headers so binaries stay self-contained without sending license boilerplate to the LLM.
+  - Replaced the wide single-pill mode cycler on both the Windows Mini-HUD (`WindowsMiniHud`) and the GNOME Shell Mini-HUD (`extension.js`) with compact single-click **`V` `C` `E` `T`** mode buttons and non-focus-stealing hover tooltips, and updated tray menus, Linux `Left Alt + V/C/E/T` bindings, `mesharet-cli`, and `testCore` unit tests.
+
 ## [v0.3.0] - 2026-12-17
 
 ### Added

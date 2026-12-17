@@ -21,45 +21,56 @@
 #include "core/interactionModel.hpp"
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace mesharet::core {
 
-// Central model identifiers and API defaults.
-// Future versions will allow overriding these defaults per user and per mode from config.json.
-struct ModelDefaults {
+// Each dictation mode always pairs an audio transcription model with an optional revision LLM.
+// Future versions will allow overriding model pairs and adding custom modes via config.json.
+struct ModelPair {
     std::string transcriptionModel{"voxtral-mini-transcribe-3-0"};
-    std::string revisionModel{"mistral-small-2603"};
+    std::string revisionModel{};
+    std::string reasoningEffort{};
+};
+
+struct ApiSettings {
     std::string apiBaseUrl{"https://api.mistral.ai"};
-    std::string revisionReasoningEffort{"none"};
     int requestTimeoutMs{45000};
     int maxTransientRetries{2};
     int transientRetryDelayMs{350};
 };
 
 struct ModeProfile {
-    DictationMode mode{DictationMode::proofread};
+    DictationMode mode{DictationMode::copyEdit};
     std::string id;
+    std::string key;
     std::string label;
     std::string shortLabel;
+    std::string tooltip;
     bool useRevisionLlm{false};
     bool passEnterThrough{true};
-    std::string transcriptionModel;
-    std::string revisionModel;
-    std::string reasoningEffort;
+    ModelPair models{};
     std::string systemPrompt;
 };
 
+[[nodiscard]] std::vector<ModeProfile> defaultModeProfiles();
+
 struct PipelineConfig {
-    ModelDefaults models{};
+    ApiSettings api{};
+    // Data-driven mode registry: built-in defaults today, extensible with user-defined custom
+    // modes and per-mode overrides from config.json / user Markdown prompt files later.
+    std::vector<ModeProfile> modes{defaultModeProfiles()};
     // Reserved for future ad-hoc spoken session context (e.g., domain/topic hints).
     std::string adHocContextPrompt{};
     // Reserved for future Voxtral context_bias vocabulary terms.
     std::vector<std::string> contextBiasTerms{};
 
     [[nodiscard]] ModeProfile profileFor(DictationMode mode) const;
+    [[nodiscard]] std::optional<ModeProfile> profileById(std::string_view id) const;
+    [[nodiscard]] const std::vector<ModeProfile>& allProfiles() const noexcept;
 };
 
 [[nodiscard]] std::string buildRevisionSystemPrompt(const ModeProfile& profile,

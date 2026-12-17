@@ -89,6 +89,29 @@ configure_file(
     @ONLY
 )
 
+# Embed human-readable Markdown system prompts (prompts/*.md) into a generated header
+# inside the external build directory so binaries remain self-contained and rebuild
+# automatically whenever any prompt Markdown file changes.
+set(mesharetEmbeddedPromptsHeader "${CMAKE_BINARY_DIR}/generated/core/embeddedPrompts.hpp")
+set(mesharetPromptFiles
+    "${CMAKE_SOURCE_DIR}/prompts/copyEdit.md"
+    "${CMAKE_SOURCE_DIR}/prompts/editorial.md"
+    "${CMAKE_SOURCE_DIR}/prompts/commandLine.md"
+)
+add_custom_command(
+    OUTPUT "${mesharetEmbeddedPromptsHeader}"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DPROMPTS_DIR=${CMAKE_SOURCE_DIR}/prompts"
+        "-DOUTPUT_HEADER=${mesharetEmbeddedPromptsHeader}"
+        -P "${CMAKE_SOURCE_DIR}/cmake/embedPrompts.cmake"
+    DEPENDS
+        "${CMAKE_SOURCE_DIR}/cmake/embedPrompts.cmake"
+        ${mesharetPromptFiles}
+    COMMENT "Embedding Markdown system prompts from prompts/*.md"
+    VERBATIM
+)
+add_custom_target(mesharetEmbeddedPrompts DEPENDS "${mesharetEmbeddedPromptsHeader}")
+
 # Common compiler options interface
 add_library(mesharetWarnings INTERFACE)
 if(MSVC)
@@ -129,6 +152,7 @@ target_link_libraries(mesharetCore
         mesharetWarnings
         nlohmann_json::nlohmann_json
 )
+add_dependencies(mesharetCore mesharetEmbeddedPrompts)
 
 # ------------------------------------------------------------------------------
 # 2. Platform adapter library (OS-specific glue code)

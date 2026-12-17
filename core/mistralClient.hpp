@@ -56,6 +56,9 @@ public:
                      std::string_view adHocContextPrompt = {});
 
     [[nodiscard]] std::expected<DictationResult, std::string>
+    processUtterance(std::span<const std::byte> wavBytes, const ModeProfile& profile);
+
+    [[nodiscard]] std::expected<DictationResult, std::string>
     processUtterance(std::span<const std::byte> wavBytes, DictationMode mode);
 
 private:

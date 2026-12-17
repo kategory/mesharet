@@ -23,7 +23,9 @@
 ## Open
 
 ### Next Steps
+- [ ] Check: is there an API to fetch the current cost for the actual month for the Mistral API key? If yes, implement a small "cost so far this month" display in the tray menu and HUD.
 - [ ] Model Selection
+- [ ] Model comparison mode (e.g., transcribe with multiple models and insert both results into the text editor for comparison)
 - [ ] In case of usage with space, handle the conundrum to distinguish between a manual insertion after a sentence or inside a sentence. So, for example, can we, how do we correctly place full stops or do uppercase writing at the beginning of the next sentence in case of these mixed manual/automatic modes?
 - [ ] bash extension
 
@@ -39,20 +41,20 @@
 ### Features
 
 ## In Progress
-- [ ] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
-- [ ] Modes:
-| Mode Name (UI / Config) | Behavior in Mesharet |
-| :--- | :--- |
-| **`Verbatim`** *(or `Raw`)* | Unmodified raw transcript without editorial changes |
-| **`Proofread`** | Spelling, punctuation, and obvious slips of the tongue only |
-| **`Copyedit`** | Standard copyediting (grammar, style, and flow while preserving voice) |
-| **`Editorial`** *(or `Substantive Edit`)* | Deep editorial revision including restructuring and fact-checking |
-| **`Commandline`** | Generates valid bash/linux commands only |
-- [ ] Command line prompt: create valid bash/linux commands only
-- [ ] Merge Proofread and Copyendit
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done
+- [x] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
+- [x] Modes:
+| Mode Name (UI / Config) | Behavior in Mesharet |
+| :--- | :--- |
+| **`Verbatim`** *(or `Raw`)* | Unmodified raw transcript without editorial changes |
+| **`Copyedit`** | Standard copyediting (grammar, style, and flow while preserving voice) |
+| **`Editorial`** *(or `Substantive Edit`)* | Deep editorial revision including restructuring and fact-checking |
+| **`Commandline`** | Generates valid bash/linux commands only |
+- [x] Command line prompt: create valid bash/linux commands only
+- [x] Merge Proofread and Copyendit
+- [x] Preserve the speaker's original tone, voice, and level of formality. Keep casual or colloquial phrasing natural—do not make informal text sound stiff or overly formal.
 
 ### Issues
 
