@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Jörg Kunze
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Allow members of the 'input' group to create virtual keyboards via /dev/uinput for mesharet.
+KERNEL=="uinput", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput"

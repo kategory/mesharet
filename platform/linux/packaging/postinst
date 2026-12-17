@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Jörg Kunze
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of Mesharet.
+#
+# Mesharet is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# Mesharet is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
+set -e
+
+if [ "$1" = "configure" ]; then
+    if command -v modprobe >/dev/null 2>&1; then
+        modprobe uinput >/dev/null 2>&1 || true
+    fi
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules >/dev/null 2>&1 || true
+        udevadm trigger /dev/uinput >/dev/null 2>&1 || true
+    fi
+
+    echo ""
+    echo "Mesharet installed."
+    echo "One-time desktop setup (if not already done):"
+    echo "  1. Add your user to the 'input' group (for Wayland /dev/uinput dictation):"
+    echo "       sudo usermod -aG input <your-username>"
+    echo "  2. Log out and log back in once so group membership and the GNOME extension take effect."
+    echo "  3. Enable the GNOME Shell bridge extension:"
+    echo "       gnome-extensions enable mesharet@kategory.org"
+    echo ""
+fi
+
+exit 0

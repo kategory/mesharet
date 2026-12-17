@@ -57,13 +57,13 @@
 ### UI
 
 ### Installation
-- [ ] GitHub Actions CI
-- [ ] Later ans maybe: Enable GitHub Actions CI/CD for Windows and Linux/WSL (Ninja + CTest)
-- [ ] Provide ready to install material for Windows and Linux/WSL (Ninja + CTest) via GitHub Releases (like msi files for Windows and AppImage for Linux)
+- [ ] Enable GitHub Actions CI/CD for Windows and Linux (Ninja + CTest): GitHub Releases
+- [ ] Rename mesharet.org to mesharet.de
 
 ## In Progress
 
 ## Done
+- [x] Provide ready to install material for Windows and Linux
 - [x] Make API_KEY configurable via `%APPDATA%\mesharet\config.json` / `~/.config/mesharet/config.json`
 - [x] Systemtray icon shoud have an about (including license information) and display the Hebrew name "משרת"
 - [x] GPL-3 the kategory.svg logo

@@ -105,6 +105,27 @@ Run the executables (adjust path if using `linuxLocal`):
 
 ---
 
+## Packaging & Distribution
+
+CMake `install(...)` and `CPack` generate ready-to-install deliverables in `dist/` (`<KATEGORY_TEMPORARY>/mesharet/dist` when `KATEGORY_TEMPORARY` is set, or `./dist` otherwise):
+
+- **Windows:** `mesharet-<version>-windows-x64.zip` (portable) and `mesharet-<version>-windows-x64.msi` (WiX installer; requires WiX v5 via `dotnet tool install --global wix --version 5.0.2` and `wix extension add --global WixToolset.UI.wixext/5.0.2`). When Azure Trusted Signing is configured, `packageDist` automatically signs `mesharet.exe`, `mesharet-cli.exe`, and the `.msi`.
+- **Linux:** `mesharet-<version>-linux-x64.tar.gz` (portable) and `mesharet_<version>_amd64.deb` (Debian package including the GNOME Shell extension, `.desktop` launcher, icon, and `/dev/uinput` udev rules).
+
+```powershell
+# Windows (builds Release, signs executables + MSI if configured, writes to dist/):
+cmake --preset windowsRelease
+cmake --build --preset windowsRelease --target packageDist
+```
+
+```bash
+# Linux (builds Release, packages .tar.gz + .deb, writes to dist/):
+cmake --preset linuxRelease
+cmake --build --preset linuxRelease --target packageDist
+```
+
+---
+
 ## Release Versioning
 
 Three CMake custom targets automate SemVer releases (`vX.Y.Z`) via [`scripts/bumpVersion.py`](scripts/bumpVersion.py):

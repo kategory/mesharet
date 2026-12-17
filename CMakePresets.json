@@ -218,5 +218,43 @@
                 "outputOnFailure": true
             }
         }
+    ],
+    "packagePresets": [
+        {
+            "name": "windowsRelease",
+            "configurePreset": "windowsRelease",
+            "generators": [
+                "ZIP",
+                "WIX"
+            ],
+            "packageDirectory": "$env{KATEGORY_TEMPORARY}/mesharet/dist"
+        },
+        {
+            "name": "windowsLocalRelease",
+            "configurePreset": "windowsLocalRelease",
+            "generators": [
+                "ZIP",
+                "WIX"
+            ],
+            "packageDirectory": "${sourceDir}/dist"
+        },
+        {
+            "name": "linuxRelease",
+            "configurePreset": "linuxRelease",
+            "generators": [
+                "TGZ",
+                "DEB"
+            ],
+            "packageDirectory": "$env{KATEGORY_TEMPORARY}/mesharet/dist"
+        },
+        {
+            "name": "linuxLocalRelease",
+            "configurePreset": "linuxLocalRelease",
+            "generators": [
+                "TGZ",
+                "DEB"
+            ],
+            "packageDirectory": "${sourceDir}/dist"
+        }
     ]
 }

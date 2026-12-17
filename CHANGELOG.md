@@ -27,6 +27,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Cross-Platform CPack Packaging & Windows Azure Trusted Signing (`CMakeLists.txt`, `CMakePresets.json`, `scripts/packageDist.py`, `scripts/signWindows.py`, `platform/windows/packaging/`, `platform/linux/packaging/`, `tests/testPackaging.py`, `README.md`)**:
+  - Configured CMake `install(...)` (`mesharetRuntime` component, cleanly excluding `FetchContent` subproject install rules) and `include(CPack)` with `packagePresets` to build four distribution artifacts into `dist/`:
+    - **Windows:** `mesharet-<version>-windows-x64.zip` (portable archive with bundled MSVC runtime DLLs) and `mesharet-<version>-windows-x64.msi` (WiX v4/v5 installer with Start Menu shortcut, Kategory icon, GPLv3 license dialog, fixed `UpgradeCode`, and `PATH` registration for `mesharet-cli`).
+    - **Linux:** `mesharet-<version>-linux-x64.tar.gz` (portable archive) and `mesharet_<version>_amd64.deb` (Debian package with `mesharet`, `mesharet-cli`, GNOME Shell extension + compiled GSettings schema, `.desktop` launcher, icon, `udev` / `modules-load.d` rules, `postinst` setup hook, and automatic `dpkg-shlibdeps` dependency resolution when available).
+  - Added optional Python 3 stdlib helper scripts (`scripts/signWindows.py`, `scripts/packageDist.py`) and the CMake `packageDist` target that signs `mesharet.exe`, `mesharet-cli.exe`, and the `.msi` via Microsoft `signtool.exe` + Azure Trusted Signing (reading config from environment variables, `%APPDATA%\mesharet\config.json`, or `~/.nala/sunshine.json` fallback) and copies clean deliverables into `<KATEGORY_TEMPORARY>/mesharet/dist` (or `./dist`).
+  - Added unit tests (`tests/testPackaging.py`) registered in CTest as `testPackaging`.
 - **Persistent JSON User Configuration & Tray Configuration Dialog (`core/userConfig.*`, `core/aiConfig.cpp`, `platform/windows/windowsDesktopApp.*`, `platform/linux/linuxDbusBridge.*`, `platform/linux/linuxDesktopApp.*`, `platform/linux/gnomeExtension/`, `tests/testCore.cpp`, `DECISIONS.md`)**:
   - Added cross-platform JSON configuration persistence (`config.json` via existing `nlohmann/json` dependency, documented in `DECISIONS.md` ADR-011) stored under `%APPDATA%\mesharet\config.json` on Windows and `$XDG_CONFIG_HOME/mesharet/config.json` (fallback `~/.config/mesharet/config.json`) on Linux, preserving unknown fields on save.
   - Enforced strict `0600` owner-only file permissions on Linux/POSIX when creating or writing `config.json`.

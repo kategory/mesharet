@@ -226,20 +226,218 @@ if(mesharetBuildTests)
 endif()
 
 # ------------------------------------------------------------------------------
-# 6. License & Attribution Packaging (bundled with all binary releases)
+# 6. Installation & CPack Packaging (Windows: ZIP + MSI, Linux: TAR.GZ + DEB)
 # ------------------------------------------------------------------------------
+include(GNUInstallDirs)
+
+install(
+    TARGETS mesharet mesharet-cli
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    COMPONENT mesharetRuntime
+)
+
+if(WIN32)
+    # Bundle MSVC C++ runtime DLLs alongside the executables for portable ZIP and MSI
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT mesharetRuntime)
+    include(InstallRequiredSystemLibraries)
+endif()
+
 install(
     FILES
         "${CMAKE_SOURCE_DIR}/COPYING"
         "${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"
-    DESTINATION share/licenses/mesharet
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/mesharet"
+    COMPONENT mesharetRuntime
 )
 
+install(
+    FILES
+        "${CMAKE_SOURCE_DIR}/README.md"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/mesharet"
+    COMPONENT mesharetRuntime
+)
+
+if(UNIX AND NOT APPLE)
+    install(
+        FILES
+            "${CMAKE_SOURCE_DIR}/docs/linuxSetup.md"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/mesharet"
+        COMPONENT mesharetRuntime
+    )
+
+    set(mesharetGnomeExtUuid "mesharet@kategory.org")
+    set(mesharetGnomeExtSrc "${CMAKE_SOURCE_DIR}/platform/linux/gnomeExtension/${mesharetGnomeExtUuid}")
+    set(mesharetGnomeExtDest "${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/${mesharetGnomeExtUuid}")
+
+    install(
+        FILES
+            "${mesharetGnomeExtSrc}/metadata.json"
+            "${mesharetGnomeExtSrc}/extension.js"
+            "${mesharetGnomeExtSrc}/stylesheet.css"
+            "${CMAKE_SOURCE_DIR}/COPYING"
+        DESTINATION "${mesharetGnomeExtDest}"
+        COMPONENT mesharetRuntime
+    )
+    install(
+        FILES
+            "${mesharetGnomeExtSrc}/schemas/org.gnome.shell.extensions.mesharet.gschema.xml"
+        DESTINATION "${mesharetGnomeExtDest}/schemas"
+        COMPONENT mesharetRuntime
+    )
+    install(
+        FILES
+            "${CMAKE_SOURCE_DIR}/assets/kategory.svg"
+        DESTINATION "${mesharetGnomeExtDest}/icons"
+        COMPONENT mesharetRuntime
+    )
+
+    find_program(mesharetGlibCompileSchemas glib-compile-schemas)
+    if(mesharetGlibCompileSchemas)
+        set(mesharetCompiledSchemaDir "${CMAKE_BINARY_DIR}/generated/gnomeSchemas")
+        set(mesharetCompiledSchemaFile "${mesharetCompiledSchemaDir}/gschemas.compiled")
+        add_custom_command(
+            OUTPUT "${mesharetCompiledSchemaFile}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${mesharetCompiledSchemaDir}"
+            COMMAND "${CMAKE_COMMAND}" -E copy
+                "${mesharetGnomeExtSrc}/schemas/org.gnome.shell.extensions.mesharet.gschema.xml"
+                "${mesharetCompiledSchemaDir}/org.gnome.shell.extensions.mesharet.gschema.xml"
+            COMMAND "${mesharetGlibCompileSchemas}" "${mesharetCompiledSchemaDir}"
+            DEPENDS "${mesharetGnomeExtSrc}/schemas/org.gnome.shell.extensions.mesharet.gschema.xml"
+            COMMENT "Compiling GNOME Shell extension GSettings schema"
+            VERBATIM
+        )
+        add_custom_target(mesharetGnomeSchemas ALL DEPENDS "${mesharetCompiledSchemaFile}")
+        install(
+            FILES "${mesharetCompiledSchemaFile}"
+            DESTINATION "${mesharetGnomeExtDest}/schemas"
+            COMPONENT mesharetRuntime
+        )
+    endif()
+
+    install(
+        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/org.kategory.Mesharet.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+        COMPONENT mesharetRuntime
+    )
+    install(
+        FILES "${CMAKE_SOURCE_DIR}/assets/kategory.svg"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+        RENAME "mesharet.svg"
+        COMPONENT mesharetRuntime
+    )
+    install(
+        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/99-mesharet-uinput.rules"
+        DESTINATION "lib/udev/rules.d"
+        COMPONENT mesharetRuntime
+    )
+    install(
+        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/mesharet-uinput.conf"
+        DESTINATION "lib/modules-load.d"
+        COMPONENT mesharetRuntime
+    )
+    install(
+        PROGRAMS
+            "${CMAKE_SOURCE_DIR}/scripts/setupLinuxPermissions.sh"
+            "${CMAKE_SOURCE_DIR}/scripts/installGnomeExtension.sh"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/mesharet/scripts"
+        COMPONENT mesharetRuntime
+    )
+endif()
+
+# CPack expects a .txt or .rtf extension for the WiX license dialog; stage in build dir
+configure_file(
+    "${CMAKE_SOURCE_DIR}/COPYING"
+    "${CMAKE_BINARY_DIR}/generated/license.txt"
+    COPYONLY
+)
+
+# Restrict CPack strictly to Mesharet's own runtime component (excluding FetchContent subproject installs)
+set(CPACK_COMPONENTS_ALL mesharetRuntime)
+set(CPACK_ARCHIVE_COMPONENT_INSTALL OFF)
+set(CPACK_DEB_COMPONENT_INSTALL OFF)
+set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};${PROJECT_NAME};mesharetRuntime;/")
+
+set(CPACK_PACKAGE_NAME "mesharet")
+set(CPACK_PACKAGE_VENDOR "Kategory")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Lean cross-platform voice dictation and text-processing tool")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/kategory/mesharet")
+set(CPACK_PACKAGE_CONTACT "Jörg Kunze <info@kategory.de>")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "Mesharet")
+set(CPACK_PACKAGE_EXECUTABLES "mesharet" "Mesharet")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_BINARY_DIR}/generated/license.txt")
+set(CPACK_RESOURCE_FILE_README "${CMAKE_SOURCE_DIR}/README.md")
+
+if(WIN32)
+    set(CPACK_GENERATOR "ZIP;WIX")
+    set(CPACK_PACKAGE_FILE_NAME "mesharet-${PROJECT_VERSION}-windows-x64")
+    set(CPACK_WIX_VERSION 4)
+    set(CPACK_WIX_UPGRADE_GUID "8E7B4F9A-3C2D-4A1E-9B6F-2D5C8E1A7F30")
+    set(CPACK_WIX_PRODUCT_ICON "${CMAKE_SOURCE_DIR}/assets/favicon.ico")
+    set(CPACK_WIX_PATCH_FILE "${CMAKE_SOURCE_DIR}/platform/windows/packaging/wixPathPatch.xml")
+elseif(UNIX AND NOT APPLE)
+    set(CPACK_GENERATOR "TGZ;DEB")
+    set(CPACK_PACKAGE_FILE_NAME "mesharet-${PROJECT_VERSION}-linux-x64")
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+
+    set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+    set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/kategory/mesharet")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Jörg Kunze <info@kategory.de>")
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "zenity, at-spi2-core, libglib2.0-bin")
+
+    set(mesharetDebPostinst "${CMAKE_BINARY_DIR}/generated/deb/postinst")
+    configure_file(
+        "${CMAKE_SOURCE_DIR}/platform/linux/packaging/postinst"
+        "${mesharetDebPostinst}"
+        COPYONLY
+    )
+    file(CHMOD "${mesharetDebPostinst}"
+        PERMISSIONS
+            OWNER_READ OWNER_WRITE OWNER_EXECUTE
+            GROUP_READ GROUP_EXECUTE
+            WORLD_READ WORLD_EXECUTE
+    )
+    set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${mesharetDebPostinst}")
+
+    find_program(mesharetDpkgShlibdeps dpkg-shlibdeps)
+    if(mesharetDpkgShlibdeps)
+        set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    else()
+        set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6, libstdc++6, libcurl4t64 | libcurl4, libsystemd0")
+    endif()
+endif()
+
+include(CPack)
+
 # ------------------------------------------------------------------------------
-# 7. Release & Versioning Targets (SemVer bump, rotation, Git tag & push)
+# 7. Release, Packaging & Versioning Targets (Optional Python 3 helpers)
 # ------------------------------------------------------------------------------
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND)
+    get_filename_component(mesharetCmakeBinDir "${CMAKE_COMMAND}" DIRECTORY)
+    find_program(mesharetCpackExecutable cpack HINTS "${mesharetCmakeBinDir}")
+
+    if(mesharetCpackExecutable)
+        set(mesharetPackageDeps mesharet mesharet-cli)
+        if(TARGET mesharetGnomeSchemas)
+            list(APPEND mesharetPackageDeps mesharetGnomeSchemas)
+        endif()
+
+        add_custom_target(packageDist
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/packageDist.py"
+                --source-dir "${CMAKE_SOURCE_DIR}"
+                --build-dir "${CMAKE_BINARY_DIR}"
+                --cpack "${mesharetCpackExecutable}"
+                --config "$<CONFIG>"
+            DEPENDS ${mesharetPackageDeps}
+            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+            COMMENT "Signing (Windows) and creating distribution packages in dist/"
+            USES_TERMINAL
+        )
+    endif()
+
     add_custom_target(releasePatch
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/bumpVersion.py" patch
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -263,6 +461,10 @@ if(Python3_FOUND)
         add_test(
             NAME testBumpVersion
             COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover -s "${CMAKE_SOURCE_DIR}/tests" -p "testBumpVersion.py"
+        )
+        add_test(
+            NAME testPackaging
+            COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover -s "${CMAKE_SOURCE_DIR}/tests" -p "testPackaging.py"
         )
     endif()
 endif()
