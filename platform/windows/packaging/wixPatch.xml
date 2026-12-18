@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 Jörg Kunze
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+    This file is part of Mesharet.
+
+    Mesharet is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Mesharet is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+-->
+<CPackWiXPatch>
+    <CPackWiXFragment Id="CM_CP_bin.mesharet_cli.exe">
+        <Environment
+            Id="MesharetBinPath"
+            Name="PATH"
+            Value="[INSTALL_ROOT]bin"
+            Permanent="no"
+            Part="last"
+            Action="set"
+            System="yes"
+        />
+    </CPackWiXFragment>
+
+    <CPackWiXFragment Id="#PRODUCT">
+        <!-- Gracefully close any running mesharet.exe before overwriting files during upgrade or uninstall. -->
+        <util:CloseApplication
+            Id="CloseRunningMesharet"
+            Target="mesharet.exe"
+            CloseMessage="yes"
+            EndSessionMessage="yes"
+            RebootPrompt="no"
+        />
+
+        <Component Id="MesharetAutostartRegistry" Directory="INSTALL_ROOT" Guid="7D3E1A42-9B5C-4F08-B62E-3A1D8C7F9E41">
+            <RegistryValue
+                Root="HKCU"
+                Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                Name="Mesharet"
+                Type="string"
+                Value="&quot;[#CM_FP_bin.mesharet.exe]&quot;"
+                KeyPath="yes"
+            />
+        </Component>
+
+        <Feature
+            Id="AutostartFeature"
+            Title="Start Mesharet automatically at sign-in"
+            Description="Registers Mesharet under HKCU\Software\Microsoft\Windows\CurrentVersion\Run so it starts automatically when you sign in to Windows."
+            Level="1"
+            AllowAbsent="yes">
+            <ComponentRef Id="MesharetAutostartRegistry"/>
+        </Feature>
+
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Mesharet"/>
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1"/>
+
+        <!-- Runs in the unelevated InstallUISequence (ExitDialog Finish button), so mesharet.exe starts as the interactive user. -->
+        <CustomAction
+            Id="LaunchMesharetApp"
+            FileRef="CM_FP_bin.mesharet.exe"
+            ExeCommand=""
+            Execute="immediate"
+            Impersonate="yes"
+            Return="asyncNoWait"
+        />
+
+        <UI>
+            <Publish
+                Dialog="ExitDialog"
+                Control="Finish"
+                Event="DoAction"
+                Value="LaunchMesharetApp"
+                Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed"
+            />
+        </UI>
+    </CPackWiXFragment>
+</CPackWiXPatch>

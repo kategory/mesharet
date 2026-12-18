@@ -159,6 +159,7 @@ add_dependencies(mesharetCore mesharetEmbeddedPrompts)
 # ------------------------------------------------------------------------------
 add_library(mesharetPlatform STATIC
     platform/audioCapture.hpp
+    platform/autostart.hpp
     platform/desktopApp.hpp
     platform/httpClientFactory.hpp
     platform/miniaudioCapture.hpp
@@ -171,6 +172,7 @@ add_library(mesharetPlatform STATIC
 if(WIN32)
     target_sources(mesharetPlatform PRIVATE
         platform/windows/resource.hpp
+        platform/windows/windowsAutostart.cpp
         platform/windows/windowsDesktopApp.hpp
         platform/windows/windowsDesktopApp.cpp
         platform/windows/windowsHttpClient.hpp
@@ -182,13 +184,14 @@ if(WIN32)
         platform/windows/windowsTextInjector.hpp
         platform/windows/windowsTextInjector.cpp
     )
-    target_link_libraries(mesharetPlatform PRIVATE user32 gdi32 shell32 comctl32 dwmapi winhttp ole32)
+    target_link_libraries(mesharetPlatform PRIVATE advapi32 user32 gdi32 shell32 comctl32 dwmapi winhttp ole32)
 elseif(UNIX)
     find_package(CURL REQUIRED)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 
     target_sources(mesharetPlatform PRIVATE
+        platform/linux/linuxAutostart.cpp
         platform/linux/linuxDbusBridge.hpp
         platform/linux/linuxDbusBridge.cpp
         platform/linux/linuxDesktopApp.hpp
@@ -345,6 +348,11 @@ if(UNIX AND NOT APPLE)
         COMPONENT mesharetRuntime
     )
     install(
+        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/de.kategory.Mesharet.desktop"
+        DESTINATION "/etc/xdg/autostart"
+        COMPONENT mesharetDebSystem
+    )
+    install(
         FILES "${CMAKE_SOURCE_DIR}/assets/kategory.svg"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
         RENAME "mesharet.svg"
@@ -397,13 +405,23 @@ if(WIN32)
     set(CPACK_GENERATOR "ZIP;WIX")
     set(CPACK_PACKAGE_FILE_NAME "mesharet-${PROJECT_VERSION}-windows-x64")
     set(CPACK_WIX_VERSION 4)
+    set(CPACK_WIX_UI_REF "WixUI_FeatureTree")
+    set(CPACK_WIX_EXTENSIONS "WixToolset.Util.wixext")
+    set(CPACK_WIX_CUSTOM_XMLNS "util=http://wixtoolset.org/schemas/v4/wxs/util")
     set(CPACK_WIX_UPGRADE_GUID "8E7B4F9A-3C2D-4A1E-9B6F-2D5C8E1A7F30")
     set(CPACK_WIX_PRODUCT_ICON "${CMAKE_SOURCE_DIR}/assets/favicon.ico")
-    set(CPACK_WIX_PATCH_FILE "${CMAKE_SOURCE_DIR}/platform/windows/packaging/wixPathPatch.xml")
+    set(CPACK_WIX_PATCH_FILE "${CMAKE_SOURCE_DIR}/platform/windows/packaging/wixPatch.xml")
 elseif(UNIX AND NOT APPLE)
     set(CPACK_GENERATOR "TGZ;DEB")
     set(CPACK_PACKAGE_FILE_NAME "mesharet-${PROJECT_VERSION}-linux-x64")
     set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+
+    configure_file(
+        "${CMAKE_SOURCE_DIR}/platform/linux/packaging/cpackProjectConfig.cmake.in"
+        "${CMAKE_BINARY_DIR}/generated/cpackProjectConfig.cmake"
+        @ONLY
+    )
+    set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_BINARY_DIR}/generated/cpackProjectConfig.cmake")
 
     set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
     set(CPACK_DEBIAN_PACKAGE_SECTION "utils")

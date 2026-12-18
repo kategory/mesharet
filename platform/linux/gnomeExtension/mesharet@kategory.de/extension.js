@@ -67,6 +67,14 @@ const DAEMON_IFACE_XML = `
             <arg type="b" direction="out" name="ok"/>
             <arg type="s" direction="out" name="errorMessage"/>
         </method>
+        <method name="GetAutostart">
+            <arg type="b" direction="out" name="enabled"/>
+        </method>
+        <method name="SetAutostart">
+            <arg type="b" direction="in" name="enabled"/>
+            <arg type="b" direction="out" name="ok"/>
+            <arg type="s" direction="out" name="errorMessage"/>
+        </method>
         <method name="RegisterShellBridge">
             <arg type="s" direction="in" name="busName"/>
         </method>
@@ -146,6 +154,7 @@ export default class MesharetExtension extends Extension {
         this._customHudPos = null;
         this._aboutDialog = null;
         this._configDialog = null;
+        this._syncingAutostart = false;
 
         this._createPanelIndicator();
         this._createMiniHud();
@@ -274,6 +283,27 @@ export default class MesharetExtension extends Extension {
         }
 
         this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        this._menuAutostartItem = new PopupMenu.PopupSwitchMenuItem('Start with system', false);
+        this._menuAutostartItem.connect('toggled', (_item, state) => {
+            if (this._syncingAutostart || !this._daemonProxy || !this._daemonConnected) {
+                return;
+            }
+            this._daemonProxy.SetAutostartRemote(Boolean(state), (result, err) => {
+                if (err || !result || !result[0]) {
+                    const msg = (result && result[1]) || 'Failed to update autostart setting.';
+                    Main.notify('mesharet', msg);
+                    this._refreshAutostartState();
+                }
+            });
+        });
+        this._indicator.menu.addMenuItem(this._menuAutostartItem);
+
+        this._indicator.menu.connect('open-state-changed', (_menu, isOpen) => {
+            if (isOpen && this._daemonConnected) {
+                this._refreshAutostartState();
+            }
+        });
 
         this._menuConfigItem = new PopupMenu.PopupMenuItem('Configuration...');
         this._menuConfigItem.connect('activate', () => this._openConfigDialog());
@@ -808,6 +838,7 @@ export default class MesharetExtension extends Extension {
                         this._applyRemoteState(result);
                     }
                 });
+                this._refreshAutostartState();
                 this._updateIndicatorUi();
             }
         );
@@ -878,6 +909,20 @@ export default class MesharetExtension extends Extension {
         this._updateHudUi();
     }
 
+    _refreshAutostartState() {
+        if (!this._daemonProxy || !this._daemonConnected || !this._menuAutostartItem) {
+            return;
+        }
+        this._daemonProxy.GetAutostartRemote((result, err) => {
+            if (err || !result || !this._menuAutostartItem) {
+                return;
+            }
+            this._syncingAutostart = true;
+            this._menuAutostartItem.setToggleState(Boolean(result[0]));
+            this._syncingAutostart = false;
+        });
+    }
+
     _updateIndicatorUi() {
         if (!this._indicator) {
             return;
@@ -888,6 +933,7 @@ export default class MesharetExtension extends Extension {
 
         this._menuStatusItem.visible = !connected;
         this._menuToggleItem.sensitive = connected;
+        this._menuAutostartItem.sensitive = connected;
         this._menuConfigItem.sensitive = connected;
         this._menuQuitItem.sensitive = connected;
         this._menuToggleItem.label.text = listening

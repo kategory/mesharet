@@ -22,6 +22,7 @@
 #include "core/userConfig.hpp"
 #include "core/versionInfo.hpp"
 #include "core/wavEncoder.hpp"
+#include "platform/autostart.hpp"
 #include "platform/httpClientFactory.hpp"
 #include "platform/windows/resource.hpp"
 
@@ -90,6 +91,7 @@ constexpr UINT menuModeCommandLineId = 1005;
 constexpr UINT menuExitId = 1006;
 constexpr UINT menuAboutId = 1007;
 constexpr UINT menuConfigId = 1008;
+constexpr UINT menuAutostartId = 1009;
 
 constexpr int configEditApiKeyId = 2001;
 constexpr int configCheckShowKeyId = 2002;
@@ -571,6 +573,9 @@ void WindowsDesktopApp::showTrayContextMenu() {
                 L"Mode: Command Line (T) - Linux Bash (Enter held)");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    const bool autostartEnabled = isAutostartEnabled();
+    AppendMenuW(menu, MF_STRING | (autostartEnabled ? MF_CHECKED : MF_UNCHECKED), menuAutostartId,
+                L"Start with system");
     AppendMenuW(menu, MF_STRING, menuConfigId, L"Configuration...");
     const std::wstring aboutMenuLabel =
         utf8ToWide(std::format("About {}...", core::licenseInfo::applicationDisplayName));
@@ -1464,6 +1469,15 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                 case menuModeCommandLineId:
                     self->applyAction(self->controller.setMode(core::DictationMode::commandLine));
                     return 0;
+                case menuAutostartId: {
+                    const bool targetState = !isAutostartEnabled();
+                    if (const auto result = setAutostartEnabled(targetState); !result) {
+                        const std::wstring wideErr = utf8ToWide(result.error());
+                        MessageBoxW(nullptr, wideErr.c_str(), L"Mesharet - Autostart Error",
+                                    MB_OK | MB_ICONERROR);
+                    }
+                    return 0;
+                }
                 case menuConfigId:
                     self->showConfigDialog();
                     return 0;
@@ -1476,6 +1490,16 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                 default:
                     return 0;
             }
+        case WM_CLOSE:
+            PostQuitMessage(0);
+            return 0;
+        case WM_QUERYENDSESSION:
+            return TRUE;
+        case WM_ENDSESSION:
+            if (wParam != FALSE) {
+                PostQuitMessage(0);
+            }
+            return 0;
         case WM_DESTROY:
             PostQuitMessage(0);
             return 0;

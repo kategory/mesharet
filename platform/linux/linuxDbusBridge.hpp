@@ -61,6 +61,8 @@ struct LinuxDbusCallbacks {
     std::function<LinuxHudSnapshot()> onGetState;
     std::function<LinuxConfigSnapshot()> onGetConfig;
     std::function<std::expected<void, std::string>(std::string_view)> onSetMistralApiKey;
+    std::function<bool()> onGetAutostart;
+    std::function<std::expected<void, std::string>(bool)> onSetAutostart;
     std::function<void(bool)> onShellBridgeAvailabilityChanged;
     std::function<void(std::uint32_t, std::string_view)> onFocusChanged;
     std::function<void(bool)> onHudPointerStateChanged;
@@ -114,6 +116,8 @@ private:
     static int methodGetState(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodGetConfig(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodSetMistralApiKey(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodGetAutostart(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodSetAutostart(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodRegisterShellBridge(sd_bus_message* msg, void* userdata,
                                          sd_bus_error* retError);
     static int methodNotifyFocusChanged(sd_bus_message* msg, void* userdata,

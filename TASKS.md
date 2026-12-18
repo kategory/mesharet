@@ -23,6 +23,16 @@
 ## Open
 
 ### Next Steps
+
+- [ ] Should we use GitHub Issues?
+- [ ] Should we enable a GitHub Security Policy and publish Security Advisories on GitHub?
+- [ ] Review missing items in the GitHub Community Standards (e.g., Code of Conduct, Pull Request template)
+- [ ] Should we enable the GitHub Dependency Graph?
+- [ ] Consider writing a short installation guide vs. making the installer dialog self-explanatory (leaning toward a short guide)
+- [ ] Consider briefly documenting how to set up a Mistral API key, including that pay-as-you-go with prepaid credits is supported
+- [ ] Add a note clarifying that the Linux setup Markdown file is for users who want to compile the software from source
+- [ ] Create a modified Kategory logo for Mesharet (and possibly also for Sunshine)
+- [ ] Add Sunshine and Mesharet to the website
 - [ ] Check: is there an API to fetch the current cost for the actual month for the Mistral API key? If yes, implement a small "cost so far this month" display in the tray menu and HUD.
 - [ ] Model Selection
 - [ ] Model comparison mode (e.g., transcribe with multiple models and insert both results into the text editor for comparison)
@@ -30,6 +40,7 @@
 - [ ] bash extension
 
 ### Ideas
+- [ ] Migrate to Andriod
 - [ ] Allow static language selection
 - [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
 - [ ] Use (configurable) context bias for transcribe
@@ -42,8 +53,10 @@
 
 ## In Progress
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
+- [ ] Consider prompting for the API key during installation, with an option to skip and a note that it can be configured later
 
 ## Done
+- [x] The installer should launch Mesharet right after installation and add it to autostart
 - [x] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
 - [x] Modes:
 | Mode Name (UI / Config) | Behavior in Mesharet |

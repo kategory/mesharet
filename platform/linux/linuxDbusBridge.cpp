@@ -62,7 +62,7 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
         return std::unexpected(formatSdBusError("Failed to connect to user Session D-Bus", result));
     }
 
-    static const std::array<sd_bus_vtable, 15> vtable = {{
+    static const std::array<sd_bus_vtable, 17> vtable = {{
         SD_BUS_VTABLE_START(0),
         SD_BUS_METHOD("ToggleListening", "", "", &LinuxDbusBridge::methodToggleListening,
                       SD_BUS_VTABLE_UNPRIVILEGED),
@@ -78,6 +78,10 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
         SD_BUS_METHOD("GetConfig", "", "ssb", &LinuxDbusBridge::methodGetConfig,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("SetMistralApiKey", "s", "bs", &LinuxDbusBridge::methodSetMistralApiKey,
+                      SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_METHOD("GetAutostart", "", "b", &LinuxDbusBridge::methodGetAutostart,
+                      SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_METHOD("SetAutostart", "b", "bs", &LinuxDbusBridge::methodSetAutostart,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("RegisterShellBridge", "s", "", &LinuxDbusBridge::methodRegisterShellBridge,
                       SD_BUS_VTABLE_UNPRIVILEGED),
@@ -436,6 +440,36 @@ int LinuxDbusBridge::methodSetMistralApiKey(sd_bus_message* msg, void* userdata,
                                                                    : std::string_view{});
     if (!saveResult) {
         return sd_bus_reply_method_return(msg, "bs", 0, saveResult.error().c_str());
+    }
+    return sd_bus_reply_method_return(msg, "bs", 1, "");
+}
+
+int LinuxDbusBridge::methodGetAutostart(sd_bus_message* msg, void* userdata,
+                                        sd_bus_error* /*retError*/) {
+    auto* self = static_cast<LinuxDbusBridge*>(userdata);
+    bool enabled = false;
+    if (self != nullptr && self->dbusCallbacks.onGetAutostart) {
+        enabled = self->dbusCallbacks.onGetAutostart();
+    }
+    return sd_bus_reply_method_return(msg, "b", enabled ? 1 : 0);
+}
+
+int LinuxDbusBridge::methodSetAutostart(sd_bus_message* msg, void* userdata,
+                                        sd_bus_error* /*retError*/) {
+    int enabled = 0;
+    const int readResult = sd_bus_message_read(msg, "b", &enabled);
+    if (readResult < 0) {
+        return readResult;
+    }
+
+    auto* self = static_cast<LinuxDbusBridge*>(userdata);
+    if (self == nullptr || !self->dbusCallbacks.onSetAutostart) {
+        return sd_bus_reply_method_return(msg, "bs", 0, "Autostart handler unavailable.");
+    }
+
+    const auto result = self->dbusCallbacks.onSetAutostart(enabled != 0);
+    if (!result) {
+        return sd_bus_reply_method_return(msg, "bs", 0, result.error().c_str());
     }
     return sd_bus_reply_method_return(msg, "bs", 1, "");
 }

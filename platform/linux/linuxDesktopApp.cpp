@@ -21,6 +21,7 @@
 #include "core/greeting.hpp"
 #include "core/userConfig.hpp"
 #include "core/wavEncoder.hpp"
+#include "platform/autostart.hpp"
 #include "platform/httpClientFactory.hpp"
 #include "platform/notifier.hpp"
 
@@ -188,6 +189,8 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
                 mistralClient.reset();
                 return {};
             },
+        .onGetAutostart = []() { return isAutostartEnabled(); },
+        .onSetAutostart = [](bool enabled) { return setAutostartEnabled(enabled); },
         .onShellBridgeAvailabilityChanged =
             [this](bool available) {
                 // When the GNOME Shell extension is connected, Mutter owns Ctrl+Shift+H cleanly

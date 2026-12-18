@@ -28,6 +28,12 @@ if [ "$1" = "configure" ]; then
         udevadm trigger /dev/uinput >/dev/null 2>&1 || true
     fi
 
+    # Stop any previously running mesharet daemon gracefully (SIGTERM) so an older binary does
+    # not linger in memory after an in-place .deb upgrade.
+    if command -v pkill >/dev/null 2>&1 && pkill -TERM -x mesharet >/dev/null 2>&1; then
+        echo "Stopped the previous running mesharet instance. Start Mesharet from your application menu (or run 'mesharet') to use the newly installed version."
+    fi
+
     echo ""
     echo "Mesharet installed."
     echo "One-time desktop setup (if not already done):"
