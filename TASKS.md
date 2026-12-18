@@ -55,6 +55,12 @@
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done
+
+### Issues
+
+### Features
+
+## [v0.3.1] - 2026-12-18
 - [x] Prompt API key if not yet provided
 - [x] The installer should launch Mesharet right after installation and add it to autostart
 - [x] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
@@ -70,10 +76,6 @@
 - [x] Command line prompt: create valid bash/linux commands only
 - [x] Merge Proofread and Copyendit
 - [x] Preserve the speaker's original tone, voice, and level of formality. Keep casual or colloquial phrasing natural—do not make informal text sound stiff or overly formal.
-
-### Issues
-
-### Features
 
 ## [v0.3.0] - 2026-12-17
 - [x] Enable GitHub Actions CI/CD for Windows and Linux (Ninja + CTest): GitHub Releases

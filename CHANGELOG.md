@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [v0.3.1] - 2026-12-18
+
 ### Added
 - **Friendly API-Key Setup Prompt with "Later" Deferral & Usage-Attempt Gate (`core/userConfig.*`, `core/aiConfig.*`, `platform/windows/windowsDesktopApp.*`, `platform/linux/linuxDbusBridge.*`, `platform/linux/linuxDesktopApp.*`, `platform/linux/gnomeExtension/mesharet@kategory.de/extension.js`, `tests/testCore.cpp`)**:
   - Added `ApiSettings::requiresApiKey` (preparing for future local/self-hosted model endpoints that do not require an API key), `UserConfig::apiKeyPromptDeferred` (persisted in `config.json`, automatically cleared once an API key is saved), and pure decision helpers `shouldPromptForApiKey()` / `shouldPromptForConfiguration()` covered by `testCore` unit tests.
