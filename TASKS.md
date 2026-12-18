@@ -24,10 +24,6 @@
 
 ### Next Steps
 
-- [ ] Should we use GitHub Issues?
-- [ ] Should we enable a GitHub Security Policy and publish Security Advisories on GitHub?
-- [ ] Review missing items in the GitHub Community Standards (e.g., Code of Conduct, Pull Request template)
-- [ ] Should we enable the GitHub Dependency Graph?
 - [ ] Consider writing a short installation guide vs. making the installer dialog self-explanatory (leaning toward a short guide)
 - [ ] Consider briefly documenting how to set up a Mistral API key, including that pay-as-you-go with prepaid credits is supported
 - [ ] Add a note clarifying that the Linux setup Markdown file is for users who want to compile the software from source
@@ -40,7 +36,8 @@
 - [ ] bash extension
 
 ### Ideas
-- [ ] Migrate to Andriod
+- [ ] Generate man and textinfo pages for `mesharet` (Pandoc)
+- [ ] Migrate to Android
 - [ ] Allow static language selection
 - [ ] Use realtime, e.g. voxtral-mini-transcribe-realtime-3-0
 - [ ] Use (configurable) context bias for transcribe
@@ -55,6 +52,10 @@
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done
+- [x] Should we use GitHub Issues?
+- [x] Should we enable a GitHub Security Policy and publish Security Advisories on GitHub?
+- [x] Review missing items in the GitHub Community Standards (e.g., Code of Conduct, Pull Request template)
+- [x] Should we enable the GitHub Dependency Graph?
 
 ### Issues
 
