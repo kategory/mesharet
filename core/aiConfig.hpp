@@ -19,6 +19,7 @@
 #pragma once
 
 #include "core/interactionModel.hpp"
+#include "core/userConfig.hpp"
 
 #include <expected>
 #include <optional>
@@ -38,6 +39,8 @@ struct ModelPair {
 
 struct ApiSettings {
     std::string apiBaseUrl{"https://api.mistral.ai"};
+    // Future local/self-hosted model endpoints can set this to false so no API key is required.
+    bool requiresApiKey{true};
     int requestTimeoutMs{45000};
     int maxTransientRetries{2};
     int transientRetryDelayMs{350};
@@ -83,5 +86,8 @@ struct PipelineConfig {
                                                     std::string_view adHocContextPrompt);
 [[nodiscard]] std::string buildRevisionUserMessage(std::string_view rawTranscript);
 [[nodiscard]] std::expected<std::string, std::string> resolveMistralApiKey();
+[[nodiscard]] bool activeConfigRequiresApiKey(const PipelineConfig& config) noexcept;
+[[nodiscard]] bool shouldPromptForConfiguration(ConfigPromptTrigger trigger,
+                                                const PipelineConfig& aiConfig);
 
 } // namespace mesharet::core

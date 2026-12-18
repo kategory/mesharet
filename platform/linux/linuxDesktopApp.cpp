@@ -156,7 +156,7 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
     }
 
     LinuxDbusCallbacks dbusCallbacks{
-        .onToggleListening = [this]() { applyAction(controller.toggleListening()); },
+        .onToggleListening = [this]() { handleToggleListeningRequest(); },
         .onStopListening = [this]() { applyAction(controller.exitListening()); },
         .onCycleMode = [this]() { applyAction(controller.cycleMode()); },
         .onSetMode =
@@ -189,6 +189,7 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
                 mistralClient.reset();
                 return {};
             },
+        .onDeferApiKeyPrompt = []() { return core::saveApiKeyPromptDeferred(true); },
         .onGetAutostart = []() { return isAutostartEnabled(); },
         .onSetAutostart = [](bool enabled) { return setAutostartEnabled(enabled); },
         .onShellBridgeAvailabilityChanged =
@@ -198,6 +199,13 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
                 inputProxy.setPassiveHotkeyEnabled(!available);
                 if (available) {
                     publishHudState();
+                    if (!startupPromptChecked) {
+                        startupPromptChecked = true;
+                        if (core::shouldPromptForConfiguration(core::ConfigPromptTrigger::startup,
+                                                               pipelineConfig)) {
+                            dbusBridge.emitConfigPromptRequested("startup");
+                        }
+                    }
                 }
             },
         .onFocusChanged =
@@ -364,7 +372,7 @@ void LinuxDesktopApp::drainEvents() {
     for (const auto& event : ready) {
         switch (event.type) {
             case AppEventType::toggleHotkey:
-                applyAction(controller.toggleListening());
+                handleToggleListeningRequest();
                 break;
             case AppEventType::controlKey:
                 // Ensure VAD rising edge is synced even if the user pressed the commit key
@@ -696,6 +704,22 @@ void LinuxDesktopApp::showUserError(std::string_view title, std::string_view mes
             std::println(stderr, "Notification warning: {}", notifyRes.error());
         }
     }
+}
+
+void LinuxDesktopApp::handleToggleListeningRequest() {
+    if (controller.currentStage() == core::Stage::idle &&
+        core::shouldPromptForConfiguration(core::ConfigPromptTrigger::usageAttempt,
+                                           pipelineConfig)) {
+        if (dbusBridge.hasShellBridge()) {
+            dbusBridge.emitConfigPromptRequested("usageAttempt");
+        } else {
+            showUserError("mesharet",
+                          "A Mistral API key is required before starting dictation. Configure it "
+                          "in ~/.config/mesharet/config.json or set MISTRAL_API_KEY.");
+        }
+        return;
+    }
+    applyAction(controller.toggleListening());
 }
 
 void LinuxDesktopApp::handleReservedAltLetter(char lowerLetter) {

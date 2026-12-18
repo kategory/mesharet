@@ -172,4 +172,22 @@ std::expected<std::string, std::string> resolveMistralApiKey() {
     return resolveMistralApiKeyFrom(std::nullopt, *configPath);
 }
 
+bool activeConfigRequiresApiKey(const PipelineConfig& config) noexcept {
+    return config.api.requiresApiKey;
+}
+
+bool shouldPromptForConfiguration(ConfigPromptTrigger trigger, const PipelineConfig& aiConfig) {
+    const bool requiresKey = activeConfigRequiresApiKey(aiConfig);
+    if (!requiresKey) {
+        return false;
+    }
+
+    const bool hasKey = resolveMistralApiKey().has_value();
+    bool deferred = false;
+    if (const auto loaded = loadUserConfig(); loaded) {
+        deferred = loaded->apiKeyPromptDeferred;
+    }
+    return shouldPromptForApiKey(trigger, requiresKey, hasKey, deferred);
+}
+
 } // namespace mesharet::core

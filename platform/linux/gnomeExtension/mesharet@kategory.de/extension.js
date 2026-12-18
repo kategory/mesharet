@@ -67,6 +67,10 @@ const DAEMON_IFACE_XML = `
             <arg type="b" direction="out" name="ok"/>
             <arg type="s" direction="out" name="errorMessage"/>
         </method>
+        <method name="DeferApiKeyPrompt">
+            <arg type="b" direction="out" name="ok"/>
+            <arg type="s" direction="out" name="errorMessage"/>
+        </method>
         <method name="GetAutostart">
             <arg type="b" direction="out" name="enabled"/>
         </method>
@@ -100,6 +104,9 @@ const DAEMON_IFACE_XML = `
             <arg type="s" name="body"/>
             <arg type="b" name="isError"/>
         </signal>
+        <signal name="ConfigPromptRequested">
+            <arg type="s" name="reason"/>
+        </signal>
     </interface>
 </node>`;
 
@@ -131,6 +138,7 @@ export default class MesharetExtension extends Extension {
         this._daemonProxy = null;
         this._stateChangedSigId = 0;
         this._notificationSigId = 0;
+        this._configPromptSigId = 0;
         this._focusSignalId = 0;
         this._stageCaptureId = 0;
 
@@ -306,7 +314,7 @@ export default class MesharetExtension extends Extension {
         });
 
         this._menuConfigItem = new PopupMenu.PopupMenuItem('Configuration...');
-        this._menuConfigItem.connect('activate', () => this._openConfigDialog());
+        this._menuConfigItem.connect('activate', () => this._openConfigDialog('manual'));
         this._indicator.menu.addMenuItem(this._menuConfigItem);
 
         this._menuAboutItem = new PopupMenu.PopupMenuItem(`About ${MESHARET_DISPLAY_NAME}...`);
@@ -494,9 +502,14 @@ export default class MesharetExtension extends Extension {
         }
     }
 
-    _openConfigDialog() {
+    _openConfigDialog(promptMode = 'manual') {
         if (!this._daemonProxy || !this._daemonConnected) {
-            Main.notify('mesharet', 'mesharet daemon is not running. Start mesharet first.');
+            if (promptMode === 'manual') {
+                Main.notify('mesharet', 'mesharet daemon is not running. Start mesharet first.');
+            }
+            return;
+        }
+        if (this._configDialog) {
             return;
         }
 
@@ -506,11 +519,16 @@ export default class MesharetExtension extends Extension {
                 return;
             }
             const [mistralApiKey, configPath, envOverrideActive] = result;
-            this._showConfigDialog(mistralApiKey ?? '', configPath ?? '', Boolean(envOverrideActive));
+            this._showConfigDialog(
+                mistralApiKey ?? '',
+                configPath ?? '',
+                Boolean(envOverrideActive),
+                promptMode
+            );
         });
     }
 
-    _showConfigDialog(initialApiKey, configPath, envOverrideActive) {
+    _showConfigDialog(initialApiKey, configPath, envOverrideActive, promptMode = 'manual') {
         this._closeConfigDialog();
 
         const dialog = new ModalDialog.ModalDialog({
@@ -523,10 +541,33 @@ export default class MesharetExtension extends Extension {
             style_class: 'mesharet-config-content',
         });
 
+        const titleText =
+            promptMode === 'startup'
+                ? 'Mesharet Setup'
+                : promptMode === 'usageAttempt'
+                  ? 'Mesharet - API Key Required'
+                  : 'Mesharet Configuration';
         const titleLabel = new St.Label({
-            text: 'Mesharet Configuration',
+            text: titleText,
             style_class: 'mesharet-about-title',
         });
+
+        contentBox.add_child(titleLabel);
+
+        if (promptMode === 'startup' || promptMode === 'usageAttempt') {
+            const promptText =
+                promptMode === 'startup'
+                    ? 'Welcome to Mesharet! Enter your Mistral API key to enable voice dictation, ' +
+                      'or choose Later to configure it when you are ready.'
+                    : 'A Mistral API key is required before starting dictation. Enter your key ' +
+                      'below to continue.';
+            const promptLabel = new St.Label({
+                text: promptText,
+                style_class: 'mesharet-config-info',
+            });
+            promptLabel.clutter_text.line_wrap = true;
+            contentBox.add_child(promptLabel);
+        }
 
         const keyLabel = new St.Label({
             text: 'Mistral API Key:',
@@ -554,7 +595,6 @@ export default class MesharetExtension extends Extension {
         });
         errorLabel.clutter_text.line_wrap = true;
 
-        contentBox.add_child(titleLabel);
         contentBox.add_child(keyLabel);
         contentBox.add_child(keyEntry);
         if (configPath) {
@@ -592,15 +632,25 @@ export default class MesharetExtension extends Extension {
                     return;
                 }
                 dialog.close();
+                if (promptMode === 'usageAttempt' && nextKey.trim().length > 0) {
+                    this._callDaemon('ToggleListening');
+                }
             });
+        };
+
+        const secondaryAction = () => {
+            if (promptMode === 'startup' && this._daemonProxy && this._daemonConnected) {
+                this._daemonProxy.DeferApiKeyPromptRemote(() => {});
+            }
+            dialog.close();
         };
 
         keyEntry.clutter_text.connect('activate', saveAction);
 
         dialog.contentLayout.add_child(contentBox);
         dialog.addButton({
-            label: 'Cancel',
-            action: () => dialog.close(),
+            label: promptMode === 'startup' ? 'Later' : 'Cancel',
+            action: secondaryAction,
             key: Clutter.KEY_Escape,
         });
         dialog.addButton({
@@ -830,6 +880,13 @@ export default class MesharetExtension extends Extension {
                         Main.notify(title, body);
                     }
                 );
+                this._configPromptSigId = proxy.connectSignal(
+                    'ConfigPromptRequested',
+                    (_proxy, _sender, [reason]) => {
+                        const mode = reason === 'startup' ? 'startup' : 'usageAttempt';
+                        this._openConfigDialog(mode);
+                    }
+                );
 
                 const uniqueName = Gio.DBus.session.get_unique_name() ?? '';
                 proxy.RegisterShellBridgeRemote(uniqueName, () => {});
@@ -864,6 +921,10 @@ export default class MesharetExtension extends Extension {
             if (this._notificationSigId) {
                 this._daemonProxy.disconnectSignal(this._notificationSigId);
                 this._notificationSigId = 0;
+            }
+            if (this._configPromptSigId) {
+                this._daemonProxy.disconnectSignal(this._configPromptSigId);
+                this._configPromptSigId = 0;
             }
             this._daemonProxy = null;
         }

@@ -69,6 +69,7 @@ constexpr UINT wmSameWindowClick = WM_APP + 6;
 constexpr UINT wmWindowSwitchDetected = WM_APP + 7;
 constexpr UINT wmPipelineResult = WM_APP + 8;
 constexpr UINT wmHudShowAbout = WM_APP + 9;
+constexpr UINT wmStartupConfigCheck = WM_APP + 10;
 
 constexpr UINT_PTR timerPasteRemainderId = 1;
 constexpr UINT_PTR timerFollowUpId = 2;
@@ -223,10 +224,42 @@ HRESULT CALLBACK aboutTaskDialogCallback(HWND hwnd, UINT notification, WPARAM /*
     return MulDiv(logicalPx, static_cast<int>(dpi), 96);
 }
 
+// Brings a modal dialog visibly to the foreground even when Windows' foreground lock blocks a plain
+// SetForegroundWindow() call (for example, right after msiexec finishes launching mesharet.exe).
+void bringDialogToForeground(HWND dialogHwnd) {
+    if (dialogHwnd == nullptr) {
+        return;
+    }
+
+    // Temporarily promote to TOPMOST and back to NOTOPMOST so the dialog is raised above other
+    // normal windows even if the foreground lock is held by a closing installer window.
+    SetWindowPos(dialogHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetWindowPos(dialogHwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+
+    const HWND foregroundHwnd = GetForegroundWindow();
+    const DWORD currentThreadId = GetCurrentThreadId();
+    const DWORD foregroundThreadId =
+        (foregroundHwnd != nullptr) ? GetWindowThreadProcessId(foregroundHwnd, nullptr) : 0;
+
+    bool attached = false;
+    if (foregroundThreadId != 0 && foregroundThreadId != currentThreadId) {
+        attached = (AttachThreadInput(foregroundThreadId, currentThreadId, TRUE) != FALSE);
+    }
+
+    BringWindowToTop(dialogHwnd);
+    SetForegroundWindow(dialogHwnd);
+    SetActiveWindow(dialogHwnd);
+
+    if (attached) {
+        AttachThreadInput(foregroundThreadId, currentThreadId, FALSE);
+    }
+}
+
 struct ConfigDialogState {
     HWND editApiKey{nullptr};
     HWND checkShowKey{nullptr};
     HFONT uiFont{nullptr};
+    bool deferOnCancel{false};
     bool saved{false};
     bool closed{false};
     std::string apiKeyUtf8;
@@ -283,6 +316,9 @@ LRESULT CALLBACK configDialogWndProc(HWND hwnd, UINT message, WPARAM wParam, LPA
                 return 0;
             }
             if (controlId == IDCANCEL) {
+                if (state->deferOnCancel) {
+                    (void)core::saveApiKeyPromptDeferred(true);
+                }
                 state->saved = false;
                 state->closed = true;
                 DestroyWindow(hwnd);
@@ -415,6 +451,7 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
 
     startPipelineWorker();
     activeInstance = this;
+    PostMessageW(messageWindow, wmStartupConfigCheck, 0, 0);
 
     MSG message{};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
@@ -599,9 +636,9 @@ void WindowsDesktopApp::invalidateMistralClient() {
     mistralClient.reset();
 }
 
-void WindowsDesktopApp::showConfigDialog() {
+bool WindowsDesktopApp::showConfigDialog(ConfigPromptMode promptMode) {
     if (configDialogOpen) {
-        return;
+        return false;
     }
     configDialogOpen = true;
 
@@ -631,12 +668,30 @@ void WindowsDesktopApp::showConfigDialog() {
             keyboardHook == nullptr) {
             (void)installStage1Hooks();
         }
-        return;
+        return false;
+    }
+
+    const bool hasPromptBanner = (promptMode != ConfigPromptMode::manual);
+    const wchar_t* dialogTitle = L"Mesharet - Configuration";
+    const wchar_t* bannerText = nullptr;
+    const wchar_t* cancelButtonLabel = L"Cancel";
+    if (promptMode == ConfigPromptMode::startupPrompt) {
+        dialogTitle = L"Mesharet - Setup";
+        bannerText =
+            L"Welcome to Mesharet! Enter your Mistral API key to enable voice dictation, or click "
+            L"Later to configure it when you're ready.";
+        cancelButtonLabel = L"Later";
+    } else if (promptMode == ConfigPromptMode::usageAttemptPrompt) {
+        dialogTitle = L"Mesharet - API Key Required";
+        bannerText =
+            L"A Mistral API key is required before starting dictation. Enter your key below to "
+            L"continue.";
     }
 
     const UINT dpi = GetDpiForSystem();
     const int clientWidth = scaleForDpi(480, dpi);
-    const int clientHeight = scaleForDpi(envOverrideActive ? 228 : 196, dpi);
+    const int baseHeight = envOverrideActive ? 228 : 196;
+    const int clientHeight = scaleForDpi(baseHeight + (hasPromptBanner ? 44 : 0), dpi);
 
     DWORD windowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     RECT windowRect{0, 0, clientWidth, clientHeight};
@@ -650,9 +705,10 @@ void WindowsDesktopApp::showConfigDialog() {
     const int posY = workArea.top + ((workArea.bottom - workArea.top) - totalHeight) / 2;
 
     ConfigDialogState state{};
-    HWND dialogHwnd = CreateWindowExW(WS_EX_DLGMODALFRAME, configDialogClassName,
-                                      L"Mesharet - Configuration", windowStyle, posX, posY,
-                                      totalWidth, totalHeight, nullptr, nullptr, instance, &state);
+    state.deferOnCancel = (promptMode == ConfigPromptMode::startupPrompt);
+    HWND dialogHwnd = CreateWindowExW(WS_EX_DLGMODALFRAME, configDialogClassName, dialogTitle,
+                                      windowStyle, posX, posY, totalWidth, totalHeight, nullptr,
+                                      nullptr, instance, &state);
     if (dialogHwnd != nullptr) {
         NONCLIENTMETRICSW ncm{};
         ncm.cbSize = sizeof(NONCLIENTMETRICSW);
@@ -665,6 +721,14 @@ void WindowsDesktopApp::showConfigDialog() {
         const int margin = scaleForDpi(16, dpi);
         const int contentWidth = clientWidth - (2 * margin);
         int y = margin;
+
+        if (hasPromptBanner && bannerText != nullptr) {
+            HWND labelBanner = CreateWindowExW(0, L"STATIC", bannerText, WS_CHILD | WS_VISIBLE,
+                                               margin, y, contentWidth, scaleForDpi(36, dpi),
+                                               dialogHwnd, nullptr, instance, nullptr);
+            SendMessageW(labelBanner, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+            y += scaleForDpi(44, dpi);
+        }
 
         HWND labelApiKey = CreateWindowExW(0, L"STATIC", L"Mistral API Key:",
                                            WS_CHILD | WS_VISIBLE, margin, y, contentWidth,
@@ -717,13 +781,13 @@ void WindowsDesktopApp::showConfigDialog() {
         SendMessageW(saveButton, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
 
         HWND cancelButton = CreateWindowExW(
-            0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, cancelX,
-            buttonY, buttonWidth, buttonHeight, dialogHwnd,
+            0, L"BUTTON", cancelButtonLabel, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+            cancelX, buttonY, buttonWidth, buttonHeight, dialogHwnd,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)), instance, nullptr);
         SendMessageW(cancelButton, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
 
         ShowWindow(dialogHwnd, SW_SHOWNORMAL);
-        SetForegroundWindow(dialogHwnd);
+        bringDialogToForeground(dialogHwnd);
         SetFocus(state.editApiKey);
         SendMessageW(state.editApiKey, EM_SETSEL, 0, -1);
 
@@ -753,6 +817,20 @@ void WindowsDesktopApp::showConfigDialog() {
         keyboardHook == nullptr) {
         (void)installStage1Hooks();
     }
+    return state.saved;
+}
+
+void WindowsDesktopApp::handleToggleListeningRequest() {
+    if (controller.currentStage() == core::Stage::idle &&
+        core::shouldPromptForConfiguration(core::ConfigPromptTrigger::usageAttempt,
+                                           pipelineConfig)) {
+        const bool saved = showConfigDialog(ConfigPromptMode::usageAttemptPrompt);
+        if (!saved || core::shouldPromptForConfiguration(core::ConfigPromptTrigger::usageAttempt,
+                                                         pipelineConfig)) {
+            return;
+        }
+    }
+    applyAction(controller.toggleListening());
 }
 
 void WindowsDesktopApp::showAboutDialog() {
@@ -1381,7 +1459,7 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
     switch (message) {
         case WM_HOTKEY:
             if (static_cast<int>(wParam) == hotkeyToggleListeningId) {
-                self->applyAction(self->controller.toggleListening());
+                self->handleToggleListeningRequest();
             }
             return 0;
         case WM_TIMER:
@@ -1405,7 +1483,7 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                     if (now - self->lastWindowSwitchExitTickMs < trayDebounceAfterAutoExitMs) {
                         return 0;
                     }
-                    self->applyAction(self->controller.toggleListening());
+                    self->handleToggleListeningRequest();
                     return 0;
                 }
                 case WM_RBUTTONUP:
@@ -1452,10 +1530,16 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
         case wmHudShowAbout:
             self->showAboutDialog();
             return 0;
+        case wmStartupConfigCheck:
+            if (core::shouldPromptForConfiguration(core::ConfigPromptTrigger::startup,
+                                                   self->pipelineConfig)) {
+                (void)self->showConfigDialog(ConfigPromptMode::startupPrompt);
+            }
+            return 0;
         case WM_COMMAND:
             switch (LOWORD(wParam)) {
                 case menuToggleListeningId:
-                    self->applyAction(self->controller.toggleListening());
+                    self->handleToggleListeningRequest();
                     return 0;
                 case menuModeVerbatimId:
                     self->applyAction(self->controller.setMode(core::DictationMode::verbatim));

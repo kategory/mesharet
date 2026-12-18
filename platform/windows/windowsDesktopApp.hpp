@@ -122,12 +122,19 @@ private:
     std::atomic<std::size_t> inFlightPipelineJobs{0};
     std::thread pipelineThread;
 
+    enum class ConfigPromptMode {
+        manual,
+        startupPrompt,
+        usageAttemptPrompt,
+    };
+
     void cleanup();
     [[nodiscard]] bool addTrayIcon(bool showStartupBalloon);
     void updateTrayTooltip();
     void removeTrayIcon();
     void showTrayContextMenu();
-    void showConfigDialog();
+    bool showConfigDialog(ConfigPromptMode promptMode = ConfigPromptMode::manual);
+    void handleToggleListeningRequest();
     void showAboutDialog();
     void invalidateMistralClient();
 

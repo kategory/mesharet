@@ -31,7 +31,19 @@ struct UserConfig {
     // Optional ISO 639-1 language hint for Voxtral STT (e.g., "en", "de"), or "auto"/empty for
     // automatic language detection.
     std::string transcriptionLanguage;
+    // Set to true when the user chooses "Later" on the startup setup prompt so autostart does not
+    // nag on every login. Re-prompts automatically when the user attempts to dictate.
+    bool apiKeyPromptDeferred{false};
 };
+
+enum class ConfigPromptTrigger {
+    startup,
+    usageAttempt,
+};
+
+[[nodiscard]] bool shouldPromptForApiKey(ConfigPromptTrigger trigger, bool modelRequiresApiKey,
+                                         bool hasResolvedApiKey,
+                                         bool apiKeyPromptDeferred) noexcept;
 
 [[nodiscard]] std::expected<std::filesystem::path, std::string> defaultConfigFilePath();
 
@@ -44,6 +56,8 @@ loadUserConfigFromFile(const std::filesystem::path& filePath);
 saveUserConfigToFile(const std::filesystem::path& filePath, const UserConfig& config);
 
 [[nodiscard]] std::expected<void, std::string> saveUserConfig(const UserConfig& config);
+
+[[nodiscard]] std::expected<void, std::string> saveApiKeyPromptDeferred(bool deferred);
 
 [[nodiscard]] std::optional<std::string> readEnvMistralApiKey();
 

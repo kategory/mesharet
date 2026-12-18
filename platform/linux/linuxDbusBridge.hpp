@@ -61,6 +61,7 @@ struct LinuxDbusCallbacks {
     std::function<LinuxHudSnapshot()> onGetState;
     std::function<LinuxConfigSnapshot()> onGetConfig;
     std::function<std::expected<void, std::string>(std::string_view)> onSetMistralApiKey;
+    std::function<std::expected<void, std::string>()> onDeferApiKeyPrompt;
     std::function<bool()> onGetAutostart;
     std::function<std::expected<void, std::string>(bool)> onSetAutostart;
     std::function<void(bool)> onShellBridgeAvailabilityChanged;
@@ -93,6 +94,7 @@ public:
 
     void emitStateChanged(const LinuxHudSnapshot& snapshot);
     void emitNotification(std::string_view title, std::string_view body, bool isError);
+    void emitConfigPromptRequested(std::string_view reason);
 
     [[nodiscard]] bool hasShellBridge() const noexcept;
     [[nodiscard]] std::expected<std::optional<std::string>, std::string> getClipboardText();
@@ -116,6 +118,7 @@ private:
     static int methodGetState(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodGetConfig(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodSetMistralApiKey(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodDeferApiKeyPrompt(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodGetAutostart(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodSetAutostart(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodRegisterShellBridge(sd_bus_message* msg, void* userdata,

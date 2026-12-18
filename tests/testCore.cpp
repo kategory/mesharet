@@ -780,6 +780,72 @@ int main() {
         if (!testUserConfigAndApiKeyPrecedence()) {
             return EXIT_FAILURE;
         }
+        {
+            using mesharet::core::ConfigPromptTrigger;
+            using mesharet::core::shouldPromptForApiKey;
+
+            // Model does not require API key -> never prompt.
+            if (!expect(!shouldPromptForApiKey(ConfigPromptTrigger::startup, false, false, false) &&
+                            !shouldPromptForApiKey(ConfigPromptTrigger::usageAttempt, false, false,
+                                                   false),
+                        "shouldPromptForApiKey must be false when model does not require key")) {
+                return EXIT_FAILURE;
+            }
+            // Key already provided -> never prompt.
+            if (!expect(!shouldPromptForApiKey(ConfigPromptTrigger::startup, true, true, false) &&
+                            !shouldPromptForApiKey(ConfigPromptTrigger::usageAttempt, true, true,
+                                                   true),
+                        "shouldPromptForApiKey must be false when key is already resolved")) {
+                return EXIT_FAILURE;
+            }
+            // Key missing & not deferred -> prompt on startup and usageAttempt.
+            if (!expect(shouldPromptForApiKey(ConfigPromptTrigger::startup, true, false, false) &&
+                            shouldPromptForApiKey(ConfigPromptTrigger::usageAttempt, true, false,
+                                                  false),
+                        "shouldPromptForApiKey must prompt on startup & usage when not deferred")) {
+                return EXIT_FAILURE;
+            }
+            // Key missing & deferred ("Later") -> suppress startup, STILL prompt on usageAttempt.
+            if (!expect(!shouldPromptForApiKey(ConfigPromptTrigger::startup, true, false, true) &&
+                            shouldPromptForApiKey(ConfigPromptTrigger::usageAttempt, true, false,
+                                                  true),
+                        "shouldPromptForApiKey must skip startup when deferred but prompt on use")) {
+                return EXIT_FAILURE;
+            }
+
+            // Round-trip apiKeyPromptDeferred persistence in config.json.
+            const auto tempPath =
+                std::filesystem::temp_directory_path() / "mesharet_test_defer_config.json";
+            std::error_code ec;
+            std::filesystem::remove(tempPath, ec);
+
+            const auto deferSave = mesharet::core::saveUserConfigToFile(
+                tempPath, mesharet::core::UserConfig{.mistralApiKey = "",
+                                                     .transcriptionLanguage = "de",
+                                                     .apiKeyPromptDeferred = true});
+            const auto deferLoaded = mesharet::core::loadUserConfigFromFile(tempPath);
+            if (!expect(deferSave.has_value() && deferLoaded.has_value() &&
+                            deferLoaded->apiKeyPromptDeferred &&
+                            deferLoaded->transcriptionLanguage == "de",
+                        "apiKeyPromptDeferred=true must round-trip in config.json")) {
+                std::filesystem::remove(tempPath, ec);
+                return EXIT_FAILURE;
+            }
+
+            // Saving a non-empty API key must clear apiKeyPromptDeferred back to false.
+            const auto keySave = mesharet::core::saveUserConfigToFile(
+                tempPath, mesharet::core::UserConfig{.mistralApiKey = "sk-test-123",
+                                                     .transcriptionLanguage = "de",
+                                                     .apiKeyPromptDeferred = true});
+            const auto keyLoaded = mesharet::core::loadUserConfigFromFile(tempPath);
+            std::filesystem::remove(tempPath, ec);
+            if (!expect(keySave.has_value() && keyLoaded.has_value() &&
+                            !keyLoaded->apiKeyPromptDeferred &&
+                            keyLoaded->mistralApiKey == "sk-test-123",
+                        "saving a non-empty API key must clear apiKeyPromptDeferred")) {
+                return EXIT_FAILURE;
+            }
+        }
 
         std::println("PASS: mesharetCore v{} (commit {})", mesharet::core::versionInfo::version,
                      mesharet::core::versionInfo::gitCommit);

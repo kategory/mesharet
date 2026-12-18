@@ -121,6 +121,7 @@ private:
     int appWakeupFd{-1};
     int signalFd{-1};
     bool quitRequested{false};
+    bool startupPromptChecked{false};
 
     // Lock-free mirrors queried from LinuxInputProxy's keyboard thread.
     std::atomic<bool> atomicListening{false};
@@ -185,6 +186,7 @@ private:
     void publishHudState();
     void showUserError(std::string_view title, std::string_view message);
 
+    void handleToggleListeningRequest();
     void handleReservedAltLetter(char lowerLetter);
     void handleFocusChanged(std::uint32_t windowId, std::string_view wmClass);
     void applyAction(const core::InteractionAction& action);

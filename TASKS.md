@@ -53,18 +53,20 @@
 
 ## In Progress
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
-- [ ] Consider prompting for the API key during installation, with an option to skip and a note that it can be configured later
 
 ## Done
+- [x] Prompt API key if not yet provided
 - [x] The installer should launch Mesharet right after installation and add it to autostart
 - [x] Modes Proffread and higher should delete filler words like "um", "ah", "you know", "like", etc. and duplicate words like "the the", "and and", etc.
 - [x] Modes:
+
 | Mode Name (UI / Config) | Behavior in Mesharet |
 | :--- | :--- |
 | **`Verbatim`** *(or `Raw`)* | Unmodified raw transcript without editorial changes |
 | **`Copyedit`** | Standard copyediting (grammar, style, and flow while preserving voice) |
 | **`Editorial`** *(or `Substantive Edit`)* | Deep editorial revision including restructuring and fact-checking |
 | **`Commandline`** | Generates valid bash/linux commands only |
+
 - [x] Command line prompt: create valid bash/linux commands only
 - [x] Merge Proofread and Copyendit
 - [x] Preserve the speaker's original tone, voice, and level of formality. Keep casual or colloquial phrasing natural—do not make informal text sound stiff or overly formal.

@@ -80,6 +80,14 @@ namespace {
 
 } // namespace
 
+bool shouldPromptForApiKey(ConfigPromptTrigger trigger, bool modelRequiresApiKey,
+                           bool hasResolvedApiKey, bool apiKeyPromptDeferred) noexcept {
+    if (!modelRequiresApiKey || hasResolvedApiKey) {
+        return false;
+    }
+    return (trigger == ConfigPromptTrigger::usageAttempt) || !apiKeyPromptDeferred;
+}
+
 std::expected<std::filesystem::path, std::string> defaultConfigFilePath() {
 #if defined(_WIN32)
     const auto appData = readEnvVar("APPDATA");
@@ -146,6 +154,13 @@ loadUserConfigFromFile(const std::filesystem::path& filePath) {
         }
         config.transcriptionLanguage = trimWhitespace(it->get<std::string>());
     }
+    if (const auto it = parsed.find("apiKeyPromptDeferred"); it != parsed.end()) {
+        if (!it->is_boolean()) {
+            return std::unexpected("Configuration field 'apiKeyPromptDeferred' in '" +
+                                   filePath.string() + "' must be a boolean.");
+        }
+        config.apiKeyPromptDeferred = it->get<bool>();
+    }
 
     return config;
 }
@@ -197,10 +212,19 @@ saveUserConfigToFile(const std::filesystem::path& filePath, const UserConfig& co
         }
     }
 
-    root["mistralApiKey"] = trimWhitespace(config.mistralApiKey);
+    const std::string trimmedApiKey = trimWhitespace(config.mistralApiKey);
+    root["mistralApiKey"] = trimmedApiKey;
     const std::string trimmedLanguage = trimWhitespace(config.transcriptionLanguage);
     if (!trimmedLanguage.empty()) {
         root["transcriptionLanguage"] = trimmedLanguage;
+    }
+    // Clear deferral once a key is provided; otherwise persist the caller's deferral choice.
+    if (!trimmedApiKey.empty()) {
+        root["apiKeyPromptDeferred"] = false;
+    } else if (config.apiKeyPromptDeferred) {
+        root["apiKeyPromptDeferred"] = true;
+    } else {
+        root.erase("apiKeyPromptDeferred");
     }
     const std::string serialized = root.dump(4) + "\n";
 
@@ -258,6 +282,19 @@ std::expected<void, std::string> saveUserConfig(const UserConfig& config) {
     if (!filePath) {
         return std::unexpected(filePath.error());
     }
+    return saveUserConfigToFile(*filePath, config);
+}
+
+std::expected<void, std::string> saveApiKeyPromptDeferred(bool deferred) {
+    const auto filePath = defaultConfigFilePath();
+    if (!filePath) {
+        return std::unexpected(filePath.error());
+    }
+    UserConfig config;
+    if (const auto loaded = loadUserConfigFromFile(*filePath); loaded) {
+        config = *loaded;
+    }
+    config.apiKeyPromptDeferred = deferred;
     return saveUserConfigToFile(*filePath, config);
 }
 

@@ -62,7 +62,7 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
         return std::unexpected(formatSdBusError("Failed to connect to user Session D-Bus", result));
     }
 
-    static const std::array<sd_bus_vtable, 17> vtable = {{
+    static const std::array<sd_bus_vtable, 19> vtable = {{
         SD_BUS_VTABLE_START(0),
         SD_BUS_METHOD("ToggleListening", "", "", &LinuxDbusBridge::methodToggleListening,
                       SD_BUS_VTABLE_UNPRIVILEGED),
@@ -79,6 +79,8 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("SetMistralApiKey", "s", "bs", &LinuxDbusBridge::methodSetMistralApiKey,
                       SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_METHOD("DeferApiKeyPrompt", "", "bs", &LinuxDbusBridge::methodDeferApiKeyPrompt,
+                      SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("GetAutostart", "", "b", &LinuxDbusBridge::methodGetAutostart,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("SetAutostart", "b", "bs", &LinuxDbusBridge::methodSetAutostart,
@@ -91,6 +93,7 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
                       &LinuxDbusBridge::methodNotifyHudPointerState, SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_SIGNAL("StateChanged", "sssssbbb", 0),
         SD_BUS_SIGNAL("NotificationRequested", "ssb", 0),
+        SD_BUS_SIGNAL("ConfigPromptRequested", "s", 0),
         SD_BUS_VTABLE_END,
     }};
 
@@ -201,6 +204,16 @@ void LinuxDbusBridge::emitNotification(std::string_view title, std::string_view 
     const std::string bodyStr{body};
     (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "NotificationRequested", "ssb",
                              titleStr.c_str(), bodyStr.c_str(), isError ? 1 : 0);
+    (void)sd_bus_flush(bus);
+}
+
+void LinuxDbusBridge::emitConfigPromptRequested(std::string_view reason) {
+    if (bus == nullptr) {
+        return;
+    }
+    const std::string reasonStr{reason};
+    (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "ConfigPromptRequested", "s",
+                             reasonStr.c_str());
     (void)sd_bus_flush(bus);
 }
 
@@ -440,6 +453,19 @@ int LinuxDbusBridge::methodSetMistralApiKey(sd_bus_message* msg, void* userdata,
                                                                    : std::string_view{});
     if (!saveResult) {
         return sd_bus_reply_method_return(msg, "bs", 0, saveResult.error().c_str());
+    }
+    return sd_bus_reply_method_return(msg, "bs", 1, "");
+}
+
+int LinuxDbusBridge::methodDeferApiKeyPrompt(sd_bus_message* msg, void* userdata,
+                                             sd_bus_error* /*retError*/) {
+    auto* self = static_cast<LinuxDbusBridge*>(userdata);
+    if (self == nullptr || !self->dbusCallbacks.onDeferApiKeyPrompt) {
+        return sd_bus_reply_method_return(msg, "bs", 0, "Configuration handler unavailable.");
+    }
+    const auto result = self->dbusCallbacks.onDeferApiKeyPrompt();
+    if (!result) {
+        return sd_bus_reply_method_return(msg, "bs", 0, result.error().c_str());
     }
     return sd_bus_reply_method_return(msg, "bs", 1, "");
 }
