@@ -185,7 +185,7 @@ class TestBumpVersion(unittest.TestCase):
                 encoding="utf-8",
                 newline="\n",
             )
-            (workDir / "CHANGELOG.md").write_text(
+            (workDir / "docs" / "CHANGELOG.md").write_text(
                 "# Changelog\n\n## [Unreleased]\n\n### Added\n- Release automation\n",
                 encoding="utf-8",
                 newline="\n",
@@ -219,7 +219,7 @@ class TestBumpVersion(unittest.TestCase):
 
             self.assertIn("VERSION 0.1.1", (workDir / "CMakeLists.txt").read_text(encoding="utf-8"))
             self.assertIn("## [v0.1.1] - 2026-12-16", (workDir / "docs" / "TODO.md").read_text(encoding="utf-8"))
-            self.assertIn("## [v0.1.1] - 2026-12-16", (workDir / "CHANGELOG.md").read_text(encoding="utf-8"))
+            self.assertIn("## [v0.1.1] - 2026-12-16", (workDir / "docs" / "CHANGELOG.md").read_text(encoding="utf-8"))
             newsText = (workDir / "NEWS").read_text(encoding="utf-8")
             self.assertIn("Unreleased\n----------\n\nMesharet v0.1.1 (2026-12-16)\n----------------------------\n\n- User-friendly release notes.", newsText)
             self.assertIn("Mesharet v0.1.0 (2026-12-01)", newsText)

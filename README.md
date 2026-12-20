@@ -61,7 +61,7 @@ Three CMake custom targets automate SemVer releases (`vX.Y.Z`) via [`buildSystem
 - **`releaseMinor`** — increments the minor version (`0.1.0` → `0.2.0`)
 - **`releaseMajor`** — increments the major version (`0.1.0` → `1.0.0`)
 
-Each target requires a clean Git working tree, runs `git pull --ff-only`, bumps `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotates `## Done` in `docs/TODO.md` (omitting empty subsections and recreating a clean `## Done` template), `## [Unreleased]` in `CHANGELOG.md` into `## [vX.Y.Z] - YYYY-MM-DD`, and `Unreleased` in `NEWS` into `Mesharet vX.Y.Z (YYYY-MM-DD)`, incrementally prepends new commits to GNU `ChangeLog`, commits the release files (`Release vX.Y.Z`), creates an annotated tag (`vX.Y.Z`), and pushes both the branch and the tag to `origin`.
+Each target requires a clean Git working tree, runs `git pull --ff-only`, bumps `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotates `## Done` in `docs/TODO.md` (omitting empty subsections and recreating a clean `## Done` template), `## [Unreleased]` in `docs/CHANGELOG.md` into `## [vX.Y.Z] - YYYY-MM-DD`, and `Unreleased` in `NEWS` into `Mesharet vX.Y.Z (YYYY-MM-DD)`, incrementally prepends new commits to GNU `ChangeLog`, commits the release files (`Release vX.Y.Z`), creates an annotated tag (`vX.Y.Z`), and pushes both the branch and the tag to `origin`.
 
 ```powershell
 # Example (or trigger directly from the CMake Tools sidebar):

@@ -176,7 +176,7 @@ jobs:
                   sha256sum * > SHA256SUMS.txt
                   cat SHA256SUMS.txt
 
-            - name: Extract user-facing release notes from NEWS (fallback to CHANGELOG.md)
+            - name: Extract user-facing release notes from NEWS (fallback to docs/CHANGELOG.md)
               id: notes
               env:
                   RELEASE_TAG: ${{ github.ref_name }}
@@ -210,12 +210,12 @@ jobs:
                               body.append(newsLines[idx])
                           text = "\n".join(body).strip()
                           if text:
-                              text += "\n\n---\n*For full technical details, see [CHANGELOG.md](https://github.com/kategory/mesharet/blob/main/CHANGELOG.md).*"
+                              text += "\n\n---\n*For full technical details, see [docs/CHANGELOG.md](https://github.com/kategory/mesharet/blob/main/docs/CHANGELOG.md).*"
 
-                  # 2. Fallback to CHANGELOG.md if no NEWS section exists for this tag
-                  if not text and Path("CHANGELOG.md").is_file():
+                  # 2. Fallback to docs/CHANGELOG.md if no NEWS section exists for this tag
+                  if not text and Path("docs/CHANGELOG.md").is_file():
                       prefix = f"## [{tag}]"
-                      lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+                      lines = Path("docs/CHANGELOG.md").read_text(encoding="utf-8").splitlines()
                       start = -1
                       for idx, line in enumerate(lines):
                           if line.startswith(prefix):

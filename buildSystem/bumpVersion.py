@@ -20,7 +20,7 @@
 """Automate SemVer releases for Mesharet.
 
 Bumps the version in CMakeLists.txt, rotates docs/TODO.md (## Done),
-CHANGELOG.md (## [Unreleased]), and NEWS (Unreleased), prepends new Git
+docs/CHANGELOG.md (## [Unreleased]), and NEWS (Unreleased), prepends new Git
 commits to GNU ChangeLog, commits the release files, creates an annotated
 Git tag vX.Y.Z, and pushes both the branch and the tag to origin.
 """
@@ -172,7 +172,7 @@ def rotateTasksMarkdown(content: str, versionTag: str, releaseDate: str) -> str:
 
 
 def rotateChangelogMarkdown(content: str, versionTag: str, releaseDate: str) -> str:
-    """Rotate '## [Unreleased]' in CHANGELOG.md into '## [vX.Y.Z] - YYYY-MM-DD'."""
+    """Rotate '## [Unreleased]' in docs/CHANGELOG.md into '## [vX.Y.Z] - YYYY-MM-DD'."""
     lines = content.splitlines()
     startIndex, endIndex = findLevel2SectionRange(lines, "## [Unreleased]")
     unreleasedBody = lines[startIndex + 1 : endIndex]
@@ -309,7 +309,7 @@ def performRelease(
     """Execute the full release bump workflow and return the new version tag."""
     cmakePath = repoRoot / "CMakeLists.txt"
     tasksPath = repoRoot / "docs" / "TODO.md"
-    changelogPath = repoRoot / "CHANGELOG.md"
+    changelogPath = repoRoot / "docs" / "CHANGELOG.md"
     newsPath = repoRoot / "NEWS"
     gnuChangeLogPath = repoRoot / "ChangeLog"
 
@@ -368,11 +368,11 @@ def performRelease(
     gnuChangeLogPath.write_text(updatedGnuChangeLog, encoding="utf-8", newline="\n")
 
     if noGit:
-        print("Updated CMakeLists.txt, docs/TODO.md, CHANGELOG.md, NEWS, and ChangeLog (Git operations skipped).")
+        print("Updated CMakeLists.txt, docs/TODO.md, docs/CHANGELOG.md, NEWS, and ChangeLog (Git operations skipped).")
         return versionTag
 
     releaseMessage = f"Release {versionTag}"
-    runGit(repoRoot, ["add", "CMakeLists.txt", "docs/TODO.md", "CHANGELOG.md", "NEWS", "ChangeLog"])
+    runGit(repoRoot, ["add", "CMakeLists.txt", "docs/TODO.md", "docs/CHANGELOG.md", "NEWS", "ChangeLog"])
     runGit(repoRoot, ["commit", "-m", releaseMessage], captureOutput=False)
     runGit(repoRoot, ["tag", "-a", versionTag, "-m", releaseMessage], captureOutput=False)
 
@@ -387,7 +387,7 @@ def performRelease(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="Bump Mesharet version, rotate docs/TODO.md, CHANGELOG.md & NEWS, update ChangeLog, tag, and push."
+        description="Bump Mesharet version, rotate docs/TODO.md, docs/CHANGELOG.md & NEWS, update ChangeLog, tag, and push."
     )
     parser.add_argument(
         "bumpKind",

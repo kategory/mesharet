@@ -46,6 +46,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Added Section 8 (*Standard GNU Files*) to `AGENTS.md` documenting maintenance rules for `COPYING`, `README.md`, `INSTALL`, and `AUTHORS`.
 
 ### Changed
+- **Moved `CHANGELOG.md` → `docs/CHANGELOG.md`**:
+  - Moved the curated Markdown changelog into `docs/` (leaving only GNU standard `ChangeLog` in the repository root) and updated `buildSystem/bumpVersion.py`, `.github/workflows/release.yml`, `tests/testBumpVersion.py`, `CMakeLists.txt`, `README.md`, and `AGENTS.md`.
 - **Renamed `docs/TASKS.md` → `docs/TODO.md`**:
   - Renamed the project task tracker to `docs/TODO.md` to align with GNU/OSS `TODO` file tradition and the universal `TODO` eye-catcher; updated `buildSystem/bumpVersion.py`, `CMakeLists.txt`, `tests/testBumpVersion.py`, `README.md`, and `AGENTS.md` (Sections 6.1 & 8).
 - **Standardized `Copyright (C)` File Headers (`AGENTS.md`, all repository files)**:
