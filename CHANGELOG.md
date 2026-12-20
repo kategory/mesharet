@@ -1,5 +1,5 @@
 <!--
-    SPDX-FileCopyrightText: 2026 Jörg Kunze
+    Copyright (C) 2026 Jörg Kunze
     SPDX-License-Identifier: GPL-3.0-or-later
 
     This file is part of Mesharet.
@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
+- **Standardized `Copyright (C)` File Headers (`AGENTS.md`, all repository files)**:
+  - Replaced `SPDX-FileCopyrightText: 2026 Jörg Kunze` with `Copyright (C) 2026 Jörg Kunze` across all repository files (keeping `SPDX-License-Identifier: GPL-3.0-or-later` and the FSF GPLv3 notice) to satisfy US copyright law and international treaty notice requirements, and updated the header maintenance rule in `AGENTS.md` (Section 7).
 - **Unified `src/` Source Tree, `buildSystem/`, Lean Root & Removal of `internal/` (`CMakeLists.txt`, `buildSystem/`, `AGENTS.md`, `docs/DECISIONS.md`, `README.md`, `docs/linuxSetup.md`)**:
   - Consolidated all shipped application inputs under `src/`: moved `src/main*.cpp` → `src/app/`, `core/` → `src/core/`, `platform/` → `src/platform/`, `assets/` → `src/assets/`, `prompts/` → `src/prompts/`, and shipped Linux setup scripts (`installGnomeExtension.sh`, `setupLinuxPermissions.sh`) → `src/platform/linux/scripts/`.
   - Renamed root `scripts/` → `buildSystem/` and moved `cmake/` → `buildSystem/cmake/` so all non-root build, release, packaging, and signing tooling lives under one semantic umbrella without colliding with `./build/`.
@@ -83,15 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **Automated SemVer Release Workflow & README Version Badge (`scripts/bumpVersion.py`, `CMakeLists.txt`, `tests/testBumpVersion.py`, `.github/workflows/release.yml`, `README.md`)**:
-  - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]
-
-### Changed
-- **Unified `src/` Source Tree, `buildSystem/`, Lean Root & Removal of `internal/` (`CMakeLists.txt`, `buildSystem/`, `AGENTS.md`, `docs/DECISIONS.md`, `README.md`, `docs/linuxSetup.md`)**:
-  - Consolidated all shipped application inputs under `src/`: moved `src/main*.cpp` → `src/app/`, `core/` → `src/core/`, `platform/` → `src/platform/`, `assets/` → `src/assets/`, `prompts/` → `src/prompts/`, and shipped Linux setup scripts (`installGnomeExtension.sh`, `setupLinuxPermissions.sh`) → `src/platform/linux/scripts/`.
-  - Renamed root `scripts/` → `buildSystem/` and moved `cmake/` → `buildSystem/cmake/` so all non-root build, release, packaging, and signing tooling lives under one semantic umbrella without colliding with `./build/`.
-  - Moved `DECISIONS.md`, `SECURITY.md`, and `TASKS.md` into `docs/` (keeping `AUTHORS`, `COPYING`, `THIRD_PARTY_LICENSES.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md`, `GEMINI.md`, and CMake/Git/tooling root files in root) and updated `buildSystem/bumpVersion.py` + `tests/testBumpVersion.py` accordingly.
-  - Narrowed `mesharetCore`'s public include directory to `${CMAKE_SOURCE_DIR}/src` so `#include "core/..."` and `#include "platform/..."` remain unchanged with cleaner include hygiene.
-  - Removed the unused `internal/` directory and documented the binding layout rules in `AGENTS.md` (Section 2.3) and `docs/DECISIONS.md` (`ADR-012`).`) into `## [vX.Y.Z] - YYYY-MM-DD`, commit the release files (`Release vX.Y.Z`), create an annotated tag (`vX.Y.Z`), and push both the branch and tag to `origin`.
+  - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]`) into `## [vX.Y.Z] - YYYY-MM-DD`, commit the release files (`Release vX.Y.Z`), create an annotated tag (`vX.Y.Z`), and push both the branch and tag to `origin`.
   - Added GitHub Actions release workflow (`.github/workflows/release.yml`) that triggers on SemVer `vX.Y.Z` tags, extracts the matching section from `CHANGELOG.md` (with `--generate-notes` fallback), and publishes a GitHub Release automatically.
   - Added automated unit & Git integration tests (`tests/testBumpVersion.py`) registered in CTest as `testBumpVersion`.
   - Added automatic Shields.io GitHub tag version badge (Kategory Dark Blue `#1976E1`) and GPLv3 license badge to `README.md`.

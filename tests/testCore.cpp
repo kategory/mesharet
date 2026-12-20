@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// Copyright (C) 2026 Jörg Kunze
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // This file is part of Mesharet.
@@ -183,11 +183,12 @@ public:
         return false;
     }
 
-    // Verify Markdown prompts were embedded cleanly without SPDX/GPL license headers.
+    // Verify Markdown prompts were embedded cleanly without copyright/SPDX/GPL license headers.
     for (const auto* profile : {&copyEditProfile, &editorialProfile, &cliProfile}) {
         if (!expect(!profile->systemPrompt.empty() &&
-                        profile->systemPrompt.find("SPDX-FileCopyrightText") == std::string::npos,
-                    "embedded Markdown prompts must be non-empty and strip SPDX headers")) {
+                        profile->systemPrompt.find("Copyright (C)") == std::string::npos &&
+                        profile->systemPrompt.find("SPDX-License-Identifier") == std::string::npos,
+                    "embedded Markdown prompts must be non-empty and strip copyright/SPDX headers")) {
             return false;
         }
     }

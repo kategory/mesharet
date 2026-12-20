@@ -1,5 +1,5 @@
 <!--
-    SPDX-FileCopyrightText: 2026 Jörg Kunze
+    Copyright (C) 2026 Jörg Kunze
     SPDX-License-Identifier: GPL-3.0-or-later
 
     This file is part of Mesharet.
@@ -192,9 +192,10 @@ All colors apply identically in Light and Dark mode:
 
 Mesharet is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. All developers and AI agents must enforce the following rules on every change:
 
-* **Standard File Header (SPDX + Classic FSF Boilerplate):**
+* **Standard File Header (`Copyright (C)` + SPDX License Identifier + Classic FSF Boilerplate):**
+  Use `Copyright (C) <years> Jörg Kunze` (rather than `SPDX-FileCopyrightText:`) to fulfill US copyright law and international treaty notice requirements:
   ```cpp
-  // SPDX-FileCopyrightText: 2026 Jörg Kunze
+  // Copyright (C) 2026 Jörg Kunze
   // SPDX-License-Identifier: GPL-3.0-or-later
   //
   // This file is part of Mesharet.
@@ -212,9 +213,9 @@ Mesharet is licensed under the **GNU General Public License v3.0 or later (`GPL-
   // You should have received a copy of the GNU General Public License
   // along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
   ```
-* **New Files:** Every newly created file whose syntax allows comments (`.cpp`, `.hpp`, `.hpp.in`, `.rc`, `.js`, `.css`, `CMakeLists.txt`, `.sh`, `.md`, `.xml`, `.svg`, config files like `.gitignore`/`.editorconfig`, etc.) must automatically include the standard SPDX + GPLv3 header above with the current year, adapted to the file's comment syntax (keeping shebangs like `#!/usr/bin/env bash` or `<?xml ...?>` declarations on line 1, and indenting multi-line `<!-- ... -->` bodies by 4 spaces). Exclude only files whose syntax strictly forbids comments (e.g., `.json`), binary image assets (which are still covered by `GPL-3.0-or-later` at the repository level), and verbatim license texts (`COPYING`).
-* **Modified Files:** Whenever modifying an existing file, check whether the current year is already covered by its `SPDX-FileCopyrightText` line:
+* **New Files:** Every newly created file whose syntax allows comments (`.cpp`, `.hpp`, `.hpp.in`, `.rc`, `.js`, `.css`, `CMakeLists.txt`, `.sh`, `.md`, `.xml`, `.svg`, config files like `.gitignore`/`.editorconfig`, etc.) must automatically include the standard copyright + SPDX/GPLv3 header above with the current year, adapted to the file's comment syntax (keeping shebangs like `#!/usr/bin/env bash` or `<?xml ...?>` declarations on line 1, and indenting multi-line `<!-- ... -->` bodies by 4 spaces). Exclude only files whose syntax strictly forbids comments (e.g., `.json`), binary image assets (which are still covered by `GPL-3.0-or-later` at the repository level), and verbatim license texts (`COPYING`).
+* **Modified Files:** Whenever modifying an existing file, check whether the current year is already covered by its `Copyright (C)` line:
   * If not, update the copyright years to include the current year.
-  * Collapse consecutive years into hyphenated ranges (e.g., `2026-2027`, `2026-2028`) rather than comma-separated lists.
+  * Collapse consecutive years into hyphenated ranges (e.g., `2026-2029`) rather than comma-separated lists.
   * Keep non-consecutive years comma-separated (e.g., `2026, 2028`).
 * **New Dependencies:** Whenever a new third-party library is added (e.g., via CMake `FetchContent` or system linkage), update `THIRD_PARTY_LICENSES.md` in the same change with its full copyright notice and license text/reference.
