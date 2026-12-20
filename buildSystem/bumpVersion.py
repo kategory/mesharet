@@ -19,10 +19,10 @@
 
 """Automate SemVer releases for Mesharet.
 
-Bumps the version in CMakeLists.txt, rotates docs/TASKS.md (## Done) and
-CHANGELOG.md (## [Unreleased]) into ## [vX.Y.Z] - YYYY-MM-DD, commits the
-release files, creates an annotated Git tag vX.Y.Z, and pushes both the
-branch and the tag to origin.
+Bumps the version in CMakeLists.txt, rotates docs/TODO.md (## Done),
+CHANGELOG.md (## [Unreleased]), and NEWS (Unreleased), prepends new Git
+commits to GNU ChangeLog, commits the release files, creates an annotated
+Git tag vX.Y.Z, and pushes both the branch and the tag to origin.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+
+import changeLog
 
 projectVersionPattern = re.compile(
     r"(project\s*\(\s*mesharet\s+VERSION\s+)(\d+)\.(\d+)\.(\d+)(?=\s)",
@@ -144,7 +146,7 @@ def findLevel2SectionRange(lines: list[str], headingText: str) -> tuple[int, int
 
 
 def rotateTasksMarkdown(content: str, versionTag: str, releaseDate: str) -> str:
-    """Rotate '## Done' in docs/TASKS.md into '## [vX.Y.Z] - YYYY-MM-DD'."""
+    """Rotate '## Done' in docs/TODO.md into '## [vX.Y.Z] - YYYY-MM-DD'."""
     lines = content.splitlines()
     startIndex, endIndex = findLevel2SectionRange(lines, "## Done")
     doneBody = lines[startIndex + 1 : endIndex]
@@ -184,6 +186,54 @@ def rotateChangelogMarkdown(content: str, versionTag: str, releaseDate: str) -> 
     if prunedBody:
         replacement.append("")
         replacement.extend(prunedBody)
+
+    if endIndex < len(lines):
+        replacement.append("")
+
+    updatedLines = lines[:startIndex] + replacement + lines[endIndex:]
+    return "\n".join(updatedLines) + "\n"
+
+
+def rotateNewsText(content: str, versionTag: str, releaseDate: str) -> str:
+    """Rotate 'Unreleased' in NEWS into 'Mesharet vX.Y.Z (YYYY-MM-DD)'."""
+    lines = content.splitlines()
+    startIndex = -1
+    for index in range(len(lines) - 1):
+        if (
+            lines[index].strip() == "Unreleased"
+            and set(lines[index + 1].strip()) == {"-"}
+            and len(lines[index + 1].strip()) >= 3
+        ):
+            startIndex = index
+            break
+    if startIndex == -1:
+        raise ReleaseError("Required section 'Unreleased' with '---' underline not found in NEWS.")
+
+    bodyStart = startIndex + 2
+    endIndex = len(lines)
+    for index in range(bodyStart, len(lines) - 1):
+        if (
+            lines[index].startswith("Mesharet v")
+            and set(lines[index + 1].strip()) == {"-"}
+            and len(lines[index + 1].strip()) >= 3
+        ):
+            endIndex = index
+            break
+
+    unreleasedBody = trimBlankLines(lines[bodyStart:endIndex])
+    releaseHeader = f"Mesharet {versionTag} ({releaseDate})"
+    releaseUnderline = "-" * len(releaseHeader)
+
+    replacement: list[str] = [
+        "Unreleased",
+        "----------",
+        "",
+        releaseHeader,
+        releaseUnderline,
+    ]
+    if unreleasedBody:
+        replacement.append("")
+        replacement.extend(unreleasedBody)
 
     if endIndex < len(lines):
         replacement.append("")
@@ -258,10 +308,12 @@ def performRelease(
 ) -> str:
     """Execute the full release bump workflow and return the new version tag."""
     cmakePath = repoRoot / "CMakeLists.txt"
-    tasksPath = repoRoot / "docs" / "TASKS.md"
+    tasksPath = repoRoot / "docs" / "TODO.md"
     changelogPath = repoRoot / "CHANGELOG.md"
+    newsPath = repoRoot / "NEWS"
+    gnuChangeLogPath = repoRoot / "ChangeLog"
 
-    for requiredPath in (cmakePath, tasksPath, changelogPath):
+    for requiredPath in (cmakePath, tasksPath, changelogPath, newsPath, gnuChangeLogPath):
         if not requiredPath.is_file():
             raise ReleaseError(f"Required file not found: {requiredPath}")
 
@@ -281,10 +333,27 @@ def performRelease(
 
     tasksContent = tasksPath.read_text(encoding="utf-8")
     changelogContent = changelogPath.read_text(encoding="utf-8")
+    newsContent = newsPath.read_text(encoding="utf-8")
+    gnuChangeLogContent = gnuChangeLogPath.read_text(encoding="utf-8")
 
     updatedCmake = updateCmakeVersion(cmakeContent, nextVersion)
     updatedTasks = rotateTasksMarkdown(tasksContent, versionTag, today)
     updatedChangelog = rotateChangelogMarkdown(changelogContent, versionTag, today)
+    updatedNews = rotateNewsText(newsContent, versionTag, today)
+
+    previousTagCandidate = f"v{currentVersion}"
+    prevTagCheck = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", f"refs/tags/{previousTagCandidate}"],
+        cwd=repoRoot,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    previousTag = previousTagCandidate if prevTagCheck.returncode == 0 else None
+    newChangeLogBlock = changeLog.generateReleaseChangeLogBlock(
+        repoRoot, previousTag, versionTag, today
+    )
+    updatedGnuChangeLog = changeLog.prependChangeLogEntries(gnuChangeLogContent, newChangeLogBlock)
 
     print(f"Mesharet release ({bumpKind}): v{currentVersion} -> {versionTag} ({today})")
 
@@ -295,13 +364,15 @@ def performRelease(
     cmakePath.write_text(updatedCmake, encoding="utf-8", newline="\n")
     tasksPath.write_text(updatedTasks, encoding="utf-8", newline="\n")
     changelogPath.write_text(updatedChangelog, encoding="utf-8", newline="\n")
+    newsPath.write_text(updatedNews, encoding="utf-8", newline="\n")
+    gnuChangeLogPath.write_text(updatedGnuChangeLog, encoding="utf-8", newline="\n")
 
     if noGit:
-        print("Updated CMakeLists.txt, docs/TASKS.md, and CHANGELOG.md (Git operations skipped).")
+        print("Updated CMakeLists.txt, docs/TODO.md, CHANGELOG.md, NEWS, and ChangeLog (Git operations skipped).")
         return versionTag
 
     releaseMessage = f"Release {versionTag}"
-    runGit(repoRoot, ["add", "CMakeLists.txt", "docs/TASKS.md", "CHANGELOG.md"])
+    runGit(repoRoot, ["add", "CMakeLists.txt", "docs/TODO.md", "CHANGELOG.md", "NEWS", "ChangeLog"])
     runGit(repoRoot, ["commit", "-m", releaseMessage], captureOutput=False)
     runGit(repoRoot, ["tag", "-a", versionTag, "-m", releaseMessage], captureOutput=False)
 
@@ -316,7 +387,7 @@ def performRelease(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="Bump Mesharet version, rotate docs/TASKS.md & CHANGELOG.md, tag, and push."
+        description="Bump Mesharet version, rotate docs/TODO.md, CHANGELOG.md & NEWS, update ChangeLog, tag, and push."
     )
     parser.add_argument(
         "bumpKind",

@@ -26,7 +26,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **GNU Standard `docs/THANKS` File**:
+  - Added plain-text `docs/THANKS` with the `Copyright (C)` / GPLv3 header and purpose notice, and documented it in `AGENTS.md` (Section 8 — *Standard GNU Files*).
+- **GNU Standard `ChangeLog` & Incremental Release Prepending**:
+  - Added `buildSystem/changeLog.py` generating Emacs `change-log-mode` compliant GNU `ChangeLog` entries from Git history with classic tab indentation, 3-tier file-list compression (`all files`, `dir/*`, top-level fallback), release markers (`Release vX.Y.Z.`), and a bottom-placed `Copyright (C)` / GPLv3 footer.
+  - Bootstrapped root `ChangeLog` up through `v0.3.1`, wired incremental prepending (preserving manual edits to older entries) into `buildSystem/bumpVersion.py` and `tests/testBumpVersion.py`, added the `[ChangeLog]` tab exception to `.editorconfig`, and documented `ChangeLog` in `AGENTS.md` (Sections 3 & 8).
+- **GNU Standard `NEWS` File & User-Facing GitHub Releases (`NEWS`, `buildSystem/bumpVersion.py`, `tests/testBumpVersion.py`, `.github/workflows/release.yml`, `AGENTS.md`, `README.md`)**:
+  - Added plain-text `NEWS` in the repository root as the single source of truth for user-visible release highlights (with an `Unreleased` section at the top and backfilled non-technical summaries for `v0.3.1`, `v0.3.0`, and `v0.2.0`).
+  - Updated `buildSystem/bumpVersion.py` (and `tests/testBumpVersion.py`) to rotate `Unreleased` in `NEWS` into `Mesharet vX.Y.Z (YYYY-MM-DD)` and stage `NEWS` during releases.
+  - Updated `.github/workflows/release.yml` to extract GitHub Release notes from `NEWS` (with a link to `CHANGELOG.md` for technical details and fallback to `CHANGELOG.md` / `--generate-notes`), and documented `NEWS` in `AGENTS.md` (Section 8).
+- **GNU Standard `INSTALL` File (`INSTALL`, `README.md`, `AGENTS.md`)**:
+  - Added plain-text `INSTALL` in the repository root (~78 columns wide, readable via `less INSTALL`) as the single source of truth for prerequisites, out-of-source CMake presets, Windows/Linux build & test commands, Linux Wayland one-time setup, and CMake/CPack installation & packaging.
+  - Replaced duplicated build/install sections in `README.md` with a concise link to `INSTALL` and `docs/linuxSetup.md`.
+  - Added Section 8 (*Standard GNU Files*) to `AGENTS.md` documenting maintenance rules for `COPYING`, `README.md`, `INSTALL`, and `AUTHORS`.
+
 ### Changed
+- **Renamed `docs/TASKS.md` → `docs/TODO.md`**:
+  - Renamed the project task tracker to `docs/TODO.md` to align with GNU/OSS `TODO` file tradition and the universal `TODO` eye-catcher; updated `buildSystem/bumpVersion.py`, `CMakeLists.txt`, `tests/testBumpVersion.py`, `README.md`, and `AGENTS.md` (Sections 6.1 & 8).
 - **Standardized `Copyright (C)` File Headers (`AGENTS.md`, all repository files)**:
   - Replaced `SPDX-FileCopyrightText: 2026 Jörg Kunze` with `Copyright (C) 2026 Jörg Kunze` across all repository files (keeping `SPDX-License-Identifier: GPL-3.0-or-later` and the FSF GPLv3 notice) to satisfy US copyright law and international treaty notice requirements, and updated the header maintenance rule in `AGENTS.md` (Section 7).
 - **Unified `src/` Source Tree, `buildSystem/`, Lean Root & Removal of `internal/` (`CMakeLists.txt`, `buildSystem/`, `AGENTS.md`, `docs/DECISIONS.md`, `README.md`, `docs/linuxSetup.md`)**:

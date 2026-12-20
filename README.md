@@ -45,88 +45,11 @@ All shipped application inputs (C++, GNOME Shell JS/CSS, embedded Markdown promp
 
 ---
 
-## Prerequisites
+## Building, Testing & Installing
 
-- **CMake** >= 3.25
-- **Ninja** build system
-- **Compiler:**
-  - **Windows:** MSVC (Visual Studio 2022 17.7+ / Build Tools with C++23 support)
-  - **Linux / WSL:** GCC >= 14 (`g++`)
+All build prerequisites, out-of-source CMake presets (`CMakePresets.json`), Windows/Linux build & test commands, GNOME Wayland setup steps, and CPack packaging instructions are maintained in **[INSTALL](INSTALL)** (plain text, single source of truth — readable directly via `less INSTALL`).
 
----
-
-## Building & Testing
-
-This project uses `CMakePresets.json` (version 6) with out-of-source builds (`CMAKE_EXPORT_COMPILE_COMMANDS=ON` for `clangd` and `clang-tidy`):
-- If `KATEGORY_TEMPORARY` is set, use `windows` / `windowsRelease` or `linux` / `linuxRelease` (builds into `<KATEGORY_TEMPORARY>/mesharet/build/<preset>`).
-- Otherwise, use `windowsLocal` / `windowsLocalRelease` or `linuxLocal` / `linuxLocalRelease` (builds into `./build/<preset>`, ignored by Git).
-
-### Windows (MSVC + Ninja)
-
-Run from a **Developer PowerShell / Command Prompt for VS** (so `cl.exe` is on `PATH`):
-
-```powershell
-# With KATEGORY_TEMPORARY set:
-cmake --preset windows
-cmake --build --preset windows
-ctest --preset windows
-
-# Without KATEGORY_TEMPORARY (local fallback):
-cmake --preset windowsLocal
-cmake --build --preset windowsLocal
-ctest --preset windowsLocal
-```
-
-Run the executables (adjust path if using `windowsLocal`):
-
-```powershell
-& "$env:KATEGORY_TEMPORARY\mesharet\build\windows\mesharet-cli.exe"
-& "$env:KATEGORY_TEMPORARY\mesharet\build\windows\mesharet.exe"
-```
-
-### Linux / WSL (GCC 14+ + Ninja)
-
-For a concise step-by-step Debian 13 GNOME Wayland & WSL2 setup guide (required packages including `pkg-config`, `libcurl4-openssl-dev`, `libsystemd-dev`, `libglib2.0-bin`, `zenity`, `at-spi2-core`, one-time `/dev/uinput` + `input` group permissions, and GNOME Shell extension installation), see [docs/linuxSetup.md](docs/linuxSetup.md).
-
-```bash
-# With KATEGORY_TEMPORARY set:
-cmake --preset linux
-cmake --build --preset linux
-ctest --preset linux
-
-# Without KATEGORY_TEMPORARY (local fallback):
-cmake --preset linuxLocal
-cmake --build --preset linuxLocal
-ctest --preset linuxLocal
-```
-
-Run the executables (adjust path if using `linuxLocal`):
-
-```bash
-./build/linuxLocal/mesharet-cli
-./build/linuxLocal/mesharet
-```
-
----
-
-## Packaging & Distribution
-
-CMake `install(...)` and `CPack` generate ready-to-install deliverables in `dist/` (`<KATEGORY_TEMPORARY>/mesharet/dist` when `KATEGORY_TEMPORARY` is set, or `./dist` otherwise):
-
-- **Windows:** `mesharet-<version>-windows-x64.zip` (portable) and `mesharet-<version>-windows-x64.msi` (WiX installer; requires WiX v5 via `dotnet tool install --global wix --version 5.0.2` and `wix extension add --global WixToolset.UI.wixext/5.0.2`). When Azure Trusted Signing is configured, `packageDist` automatically signs `mesharet.exe`, `mesharet-cli.exe`, and the `.msi`.
-- **Linux:** `mesharet-<version>-linux-x64.tar.gz` (portable) and `mesharet_<version>_amd64.deb` (Debian package including the GNOME Shell extension, `.desktop` launcher, icon, and `/dev/uinput` udev rules).
-
-```powershell
-# Windows (builds Release, signs executables + MSI if configured, writes to dist/):
-cmake --preset windowsRelease
-cmake --build --preset windowsRelease --target packageDist
-```
-
-```bash
-# Linux (builds Release, packages .tar.gz + .deb, writes to dist/):
-cmake --preset linuxRelease
-cmake --build --preset linuxRelease --target packageDist
-```
+For a step-by-step Debian 13 GNOME Wayland & WSL2 walkthrough, see [docs/linuxSetup.md](docs/linuxSetup.md).
 
 ---
 
@@ -138,7 +61,7 @@ Three CMake custom targets automate SemVer releases (`vX.Y.Z`) via [`buildSystem
 - **`releaseMinor`** — increments the minor version (`0.1.0` → `0.2.0`)
 - **`releaseMajor`** — increments the major version (`0.1.0` → `1.0.0`)
 
-Each target requires a clean Git working tree, runs `git pull --ff-only`, bumps `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotates `## Done` in `docs/TASKS.md` (omitting empty subsections and recreating a clean `## Done` template) and `## [Unreleased]` in `CHANGELOG.md` into `## [vX.Y.Z] - YYYY-MM-DD`, commits the three release files (`Release vX.Y.Z`), creates an annotated tag (`vX.Y.Z`), and pushes both the branch and the tag to `origin`.
+Each target requires a clean Git working tree, runs `git pull --ff-only`, bumps `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotates `## Done` in `docs/TODO.md` (omitting empty subsections and recreating a clean `## Done` template), `## [Unreleased]` in `CHANGELOG.md` into `## [vX.Y.Z] - YYYY-MM-DD`, and `Unreleased` in `NEWS` into `Mesharet vX.Y.Z (YYYY-MM-DD)`, incrementally prepends new commits to GNU `ChangeLog`, commits the release files (`Release vX.Y.Z`), creates an annotated tag (`vX.Y.Z`), and pushes both the branch and the tag to `origin`.
 
 ```powershell
 # Example (or trigger directly from the CMake Tools sidebar):

@@ -29,6 +29,10 @@ indent_size = 4
 [Makefile]
 indent_style = tab
 
+[ChangeLog]
+indent_style = tab
+indent_size = 8
+
 [*.{bat,cmd}]
 end_of_line = crlf
 

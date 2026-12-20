@@ -26,7 +26,7 @@ This document defines the binding architectural, stylistic, branding, and workfl
 
 ## 1. Language Policy (GitHub Publication)
 
-* **Repository Language:** All files, file names, code comments, identifiers, commit messages, documentation (`AGENTS.md`, `CHANGELOG.md`, `README.md`, `docs/TASKS.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`), and UI/CLI strings must be written in **English**.
+* **Repository Language:** All files, file names, code comments, identifiers, commit messages, documentation (`AGENTS.md`, `CHANGELOG.md`, `README.md`, `docs/TODO.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`), and UI/CLI strings must be written in **English**.
 * **Agent Communication:** AI agents must always respond in **English** across all threads of this project, even if the user occasionally writes a prompt in German.
 
 ---
@@ -66,17 +66,17 @@ Everything that is part of the shipped **mesharet** application — regardless o
   * `src/prompts/` — Human-readable Markdown system prompts embedded into `mesharetCore` at build time.
 * **Outside `src/` (never shipped as application source):**
   * `buildSystem/` — Build, release, packaging, and signing automation (`buildSystem/cmake/` CMake helpers and Python 3 standard-library-only scripts: `bumpVersion.py`, `packageDist.py`, `signWindows.py` — never end-user target-machine scripts).
-  * `docs/` — Public documentation, manuals, and project records (`docs/TASKS.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`, `docs/manual.md`, `docs/linuxSetup.md`, `docs/mainIdeaSpecification.md`).
+  * `docs/` — Public documentation, manuals, and project records (`docs/TODO.md`, `docs/THANKS`, `docs/DECISIONS.md`, `docs/SECURITY.md`, `docs/manual.md`, `docs/linuxSetup.md`, `docs/mainIdeaSpecification.md`).
   * `tests/` — Automated C++ (`CTest`) and Python (`unittest`) test suites.
   * `.github/` — CI/CD workflows.
 
-**Placement Rule for New Files:** When adding any new file, place it under `src/` if and only if it is compiled into, embedded in, or packaged/shipped with the application; place build, release, packaging, and signing tooling in `buildSystem/` (with CMake modules under `buildSystem/cmake/`), tests in `tests/`, and documentation/records in `docs/`. Keep only files required by tools, CMake, Git, GitHub, AI agents, or licensing (`CMakeLists.txt`, `CMakePresets.json`, dotfiles, `AGENTS.md`, `GEMINI.md`, `README.md`, `CHANGELOG.md`, `AUTHORS`, `COPYING`, `THIRD_PARTY_LICENSES.md`) in the repository root.
+**Placement Rule for New Files:** When adding any new file, place it under `src/` if and only if it is compiled into, embedded in, or packaged/shipped with the application; place build, release, packaging, and signing tooling in `buildSystem/` (with CMake modules under `buildSystem/cmake/`), tests in `tests/`, and documentation/records in `docs/`. Keep only files required by tools, CMake, Git, GitHub, AI agents, GNU standard conventions, or licensing (`CMakeLists.txt`, `CMakePresets.json`, dotfiles, `AGENTS.md`, `GEMINI.md`, `COPYING`, `README.md`, `INSTALL`, `AUTHORS`, `NEWS`, `ChangeLog`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`) in the repository root.
 
 ---
 
 ## 3. Code Style & Naming Conventions
 
-* **Indentation & Static Analysis:** Exactly **4 spaces** everywhere. No tabs. C++ formatting is enforced via `.clang-format` (`BasedOnStyle: LLVM`, `Standard: Latest`, `ColumnLimit: 100`, `PointerAlignment: Left`), and C++23 checks plus CamelCase identifier naming are enforced via `.clang-tidy` (with `CMAKE_EXPORT_COMPILE_COMMANDS ON`).
+* **Indentation & Static Analysis:** Exactly **4 spaces** everywhere. No tabs — **except** files whose established standard strictly requires tabs: `Makefile` and GNU `ChangeLog` (enforced via `.editorconfig`). C++ formatting is enforced via `.clang-format` (`BasedOnStyle: LLVM`, `Standard: Latest`, `ColumnLimit: 100`, `PointerAlignment: Left`), and C++23 checks plus CamelCase identifier naming are enforced via `.clang-tidy` (with `CMAKE_EXPORT_COMPILE_COMMANDS ON`).
 * **Multi-line SGML / XML / HTML / SVG / Markdown Comments (`<!-- ... -->`):** When a `<!-- ... -->` comment spans multiple lines, indent the comment body by **4 spaces** relative to the opening `<!--` and closing `-->` tags.
 * **SVG & XML Whitespace Rule:** Do not use `xml:space="preserve"` in SVGs or general XML files so clean 4-space indentation can be applied consistently, unless a specific protocol strictly requires whitespace preservation.
 * **Header Guards:** Always use `#pragma once` in C++ headers.
@@ -88,7 +88,7 @@ Everything that is part of the shipped **mesharet** application — regardless o
   2. Built-in CMake filenames and variables (`CMakeLists.txt`, `CMakePresets.json`, `CMAKE_*`, `WIN32`, `UNIX`).
   3. C++ standard library (`std::*`), Win32 API (`MessageBoxW`, `SetConsoleOutputCP`, `CP_UTF8`), and compiler macros (`_WIN32`, `__linux__`).
   4. Hyphenated executable names (`mesharet-cli`), CLI flags (`--help`, `--version`), and release deliverable filenames.
-  5. Standard uppercase documentation and license files (`AGENTS.md`, `CHANGELOG.md`, `README.md`, `AUTHORS`, `COPYING`, `THIRD_PARTY_LICENSES.md`, `docs/TASKS.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`).
+  5. Standard documentation, GNU, and license files (`AGENTS.md`, `COPYING`, `README.md`, `INSTALL`, `AUTHORS`, `NEWS`, `ChangeLog`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`, `docs/TODO.md`, `docs/THANKS`, `docs/DECISIONS.md`, `docs/SECURITY.md`).
 
 ---
 
@@ -162,10 +162,10 @@ All colors apply identically in Light and Dark mode:
 
 ## 6. Project Management, Versioning & Release Workflow
 
-### 6.1 `docs/TASKS.md` (Task Management)
+### 6.1 `docs/TODO.md` (Task Management)
 
-* Read `docs/TASKS.md` to understand open and in-progress tasks.
-* **Strict Rule:** AI agents must **NEVER** check off (`- [x]`) tasks in `docs/TASKS.md` on their own. Checking off checkboxes is reserved exclusively for the developer after manual verification.
+* Read `docs/TODO.md` to understand open and in-progress tasks.
+* **Strict Rule:** AI agents must **NEVER** check off (`- [x]`) tasks in `docs/TODO.md` on their own. Checking off checkboxes is reserved exclusively for the developer after manual verification.
 * On each release, the `## Done` section is rotated into `## [vX.Y.Z] - YYYY-MM-DD` (removing empty template subsections) and a fresh `## Done` section is created above it.
 
 ### 6.2 `CHANGELOG.md` (Change Documentation)
@@ -180,11 +180,11 @@ All colors apply identically in Light and Dark mode:
 ### 6.4 Versioning & Delivery Concept
 
 * **Single Source of Truth:** The semantic version (`X.Y.Z`) is defined in `CMakeLists.txt` via `project(mesharet VERSION X.Y.Z LANGUAGES CXX)`. CMake generates a `versionInfo.hpp` header in the external build directory containing the version, Git commit hash, and build timestamp.
-* **Git Tags:** Releases synchronize `CMakeLists.txt`, `CHANGELOG.md`, and `docs/TASKS.md`, followed by a release commit (`Release vX.Y.Z`) and an annotated Git tag (`vX.Y.Z`).
+* **Git Tags:** Releases synchronize `CMakeLists.txt`, `CHANGELOG.md`, `NEWS`, `ChangeLog`, and `docs/TODO.md`, followed by a release commit (`Release vX.Y.Z`) and an annotated Git tag (`vX.Y.Z`).
 * **Delivery Target Concept (adapted from Sunshine; concrete C++/CMake packaging TBD):**
   * Deliverables are written to `dist/` (`<KATEGORY_TEMPORARY>/mesharet/dist` when `KATEGORY_TEMPORARY` is set) following the two-file naming convention `<YYYY-MM-DDTHH.MM.SS> v<version> mesharet[-<customer>]-install.exe` and companion `<...>-install.pdf`.
   * **Mandatory License Bundling:** Every binary release package or installer must bundle both `COPYING` and `THIRD_PARTY_LICENSES.md`.
-  * **Backward Compatibility & In-Place Updates:** Existing user configuration files must remain compatible across updates (with defensive defaults and on-the-fly migration). If an unavoidable breaking file-format change occurs, developers and AI agents must emit a prominent warning (`⚠️ WARNING: Breaking file format change to <filename>`) in conversation, `CHANGELOG.md`, and `INSTALL.md`.
+  * **Backward Compatibility & In-Place Updates:** Existing user configuration files must remain compatible across updates (with defensive defaults and on-the-fly migration). If an unavoidable breaking file-format change occurs, developers and AI agents must emit a prominent warning (`⚠️ WARNING: Breaking file format change to <filename>`) in conversation, `CHANGELOG.md`, and `INSTALL`.
 
 ---
 
@@ -219,3 +219,18 @@ Mesharet is licensed under the **GNU General Public License v3.0 or later (`GPL-
   * Collapse consecutive years into hyphenated ranges (e.g., `2026-2029`) rather than comma-separated lists.
   * Keep non-consecutive years comma-separated (e.g., `2026, 2028`).
 * **New Dependencies:** Whenever a new third-party library is added (e.g., via CMake `FetchContent` or system linkage), update `THIRD_PARTY_LICENSES.md` in the same change with its full copyright notice and license text/reference.
+
+---
+
+## 8. Standard GNU Files
+
+Mesharet follows the GNU standard root-file conventions as closely as practical while preserving GitHub Markdown integration where beneficial. All developers and AI agents must keep these files accurate and up to date:
+
+* **`COPYING`** — Verbatim official GNU General Public License v3.0 text. Must remain unmodified in the repository root and be bundled with every binary release/installer.
+* **`README.md`** — Project overview, architecture summary, badges, and license/trademark notice (intentionally kept as `.md` rather than plain-text `README` for GitHub rendering). Links to `INSTALL` instead of duplicating build/install instructions.
+* **`INSTALL`** — Plain-text file (no `.md` extension, ~78-column line width, readable via `less INSTALL` on headless terminals) serving as the **single source of truth** for building, testing, packaging, and installing Mesharet from source. Must be updated immediately whenever prerequisites, CMake presets, setup scripts, or packaging/install procedures change.
+* **`AUTHORS`** — Plain-text list of contributors (with contact email addresses) who have contributed to Mesharet. Must be kept up to date as new contributors are added.
+* **`NEWS`** — Plain-text file (no `.md` extension, reverse-chronological by release version, readable via `less NEWS`) serving as the **single source of truth for user-visible release highlights** and the primary source for GitHub Release notes (`.github/workflows/release.yml`). Write entries under `Unreleased` in clear, non-technical language from the **end-user point of view** (new features, behavior changes, notable fixes, configuration/compatibility notes — no internal source paths, class names, or build-system refactorings, which belong in `CHANGELOG.md` / `ChangeLog`). On each release, `buildSystem/bumpVersion.py` rotates `Unreleased` into `Mesharet vX.Y.Z (YYYY-MM-DD)`.
+* **`ChangeLog`** — Classic GNU plain-text developer log (capital `C` and `L`, no `.md` extension, **tab-indented** per GNU/Emacs `change-log-mode` standards with the copyright/GPLv3 notice at the **bottom** of the file). Updated **incrementally** on each release bump by `buildSystem/bumpVersion.py` (via `buildSystem/changeLog.py`), which prepends only the new commits since the previous release tag (`git log v<old>..HEAD`) along with a `Release vX.Y.Z.` marker and 3-tier file-list compression (`all files`, `dir/*`, top-level fallback) — never regenerating or overwriting older manually edited entries. Complements `CHANGELOG.md` (which holds the curated technical narrative without needing to enumerate every touched file).
+* **`docs/TODO.md`** — Project task list and roadmap (kept under `docs/` as Markdown, named `TODO.md` rather than `TASKS.md` to honor decades of GNU/OSS `TODO` file tradition and leverage the universally recognized `TODO` eye-catcher). Rotated on each release by `buildSystem/bumpVersion.py` (see Section 6.1).
+* **`docs/THANKS`** — Plain-text GNU acknowledgments file (kept under `docs/`) recognizing testers, bug reporters, translators, and other supporters beyond direct code contributors listed in `AUTHORS`.

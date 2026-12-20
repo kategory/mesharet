@@ -1,0 +1,122 @@
+2026-12-18  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	Release v0.3.1.
+
+2026-12-18  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* CHANGELOG.md, TASKS.md, core/*, platform/*, tests/testCore.cpp:
+	Prompt API key if not yet provided
+	* .github/workflows/release.yml, CHANGELOG.md, CMakeLists.txt,
+	TASKS.md, platform/*: The installer should launch Mesharet right after
+	installation and add it to autostart
+
+2026-12-17  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* CHANGELOG.md, DECISIONS.md, README.md, core/*, docs/manual.md,
+	platform/linux/linuxDesktopApp.cpp,
+	platform/windows/windowsDesktopApp.cpp, prompts/commandLine.md,
+	src/mainCli.cpp, tests/testCore.cpp: Better detection and correction
+	of commands in mode T
+	* all files: Modes: verbatim, copyedit, editorial and commandline
+
+2026-12-17  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	Release v0.3.0.
+
+2026-12-17  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* .github/workflows/ci.yml, .github/workflows/release.yml,
+	CHANGELOG.md, README.md, TASKS.md: Enable GitHub Actions CI/CD for
+	Windows and Linux
+	* AGENTS.md, CHANGELOG.md, CMakeLists.txt, DECISIONS.md, README.md,
+	TASKS.md, docs/linuxSetup.md, platform/*,
+	scripts/installGnomeExtension.sh: Rename kategory.org to kategory.de
+	* CHANGELOG.md, CMakeLists.txt, CMakePresets.json, README.md,
+	TASKS.md, platform/linux/packaging/*,
+	platform/windows/packaging/wixPathPatch.xml, scripts/packageDist.py,
+	scripts/signWindows.py, tests/testPackaging.py: Provide ready to
+	install material for Windows and Linux
+
+2026-12-16  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* CHANGELOG.md, CMakeLists.txt, DECISIONS.md, TASKS.md, core/*,
+	platform/*, tests/testCore.cpp: Make API_KEY configurable
+	* CHANGELOG.md, TASKS.md, core/licenseInfo.cpp, core/licenseInfo.hpp,
+	platform/linux/gnomeExtension/mesharet@kategory.org/extension.js,
+	platform/windows/windowsDesktopApp.cpp, tests/testCore.cpp: Systemtray
+	icon shoud have an about (including license information) and display
+	the Hebrew name "משרת"
+	* AGENTS.md, CHANGELOG.md, DECISIONS.md, GEMINI.md, README.md,
+	TASKS.md, THIRD_PARTY_LICENSES.md, assets/kategory.svg, docs/*,
+	platform/*: GPL-3 the kategory.svg logo
+
+2026-12-16  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	Release v0.2.0.
+
+2026-12-16  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* .github/workflows/release.yml, .gitignore, AGENTS.md, CHANGELOG.md,
+	CMakeLists.txt, DECISIONS.md, README.md, TASKS.md,
+	scripts/bumpVersion.py, tests/testBumpVersion.py: CMake release
+	bumping automatism
+	* BRIEFING.md, TASKS.md: Commit translated `BRIEFING.md` to Git
+	history and remove it afterwards
+
+2026-12-15  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* all files: GPL-3
+	* all files: Audio + LLM ported to Linux
+
+2026-12-14  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* CHANGELOG.md, TASKS.md, platform/linux/linuxDesktopApp.cpp,
+	platform/linux/linuxNotifier.cpp: First time compiled under
+	Debian/GNOME
+
+2026-12-11  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* CHANGELOG.md, CMakeLists.txt, DECISIONS.md, TASKS.md, core/*,
+	docs/mainIdeaSpecification.md, platform/*, src/mainCli.cpp,
+	tests/testCore.cpp: First time audio - LLM - insert
+
+2026-12-10  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* CHANGELOG.md, CMakeLists.txt, DECISIONS.md, core/*,
+	docs/mainIdeaSpecification.md, platform/*, src/mainGui.cpp,
+	tests/testCore.cpp: Main flow for insert text
+
+2026-12-08  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* AGENTS.md, CHANGELOG.md, README.md, docs/linuxSetup.md: Linux setup
+	and usage hints started
+
+2026-12-02  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* all files: Formatting
+	* CHANGELOG.md, CMakeLists.txt, TASKS.md,
+	platform/windows/mesharet.manifest: Avoid blurring of window elements
+	by using DPI awareness
+
+2026-12-01  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* all files: start of project
+
+==============================================================================
+Copyright (C) 2026 Jörg Kunze
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of Mesharet.
+
+Mesharet is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Mesharet is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.

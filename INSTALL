@@ -1,0 +1,151 @@
+Copyright (C) 2026 Jörg Kunze
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of Mesharet.
+
+Mesharet is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Mesharet is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
+==============================================================================
+Mesharet - Building, Testing, Packaging, and Installation Instructions
+==============================================================================
+
+This file is the single source of truth for building, testing, packaging,
+and installing Mesharet from source.
+
+1. Prerequisites
+----------------
+
+Common build tools:
+  - CMake >= 3.25
+  - Ninja build system
+  - Python 3 (optional; required only for packageDist, release*, and Python
+    script tests -- normal C++ compilation and testCore work without Python)
+
+Windows 11:
+  - MSVC (Visual Studio 2022 17.7+ or Build Tools with C++23 support)
+  - Optional for MSI packaging: WiX Toolset v5
+      dotnet tool install --global wix --version 5.0.2
+      wix extension add --global WixToolset.UI.wixext/5.0.2
+
+Linux / WSL2 (Debian 13 "trixie" or newer):
+  - GCC >= 14 (g++) with C++23 <print> and <expected> support
+  - System libraries and tools:
+      sudo apt update
+      sudo apt install -y \
+          g++ cmake ninja-build git pkg-config \
+          libcurl4-openssl-dev libsystemd-dev libglib2.0-bin \
+          zenity at-spi2-core
+
+  For a detailed Debian 13 GNOME Wayland & WSL2 walkthrough (including
+  optional clang-format/clang-tidy checks), see docs/linuxSetup.md.
+
+2. Out-of-Source Build Presets (CMakePresets.json)
+--------------------------------------------------
+
+Mesharet uses CMakePresets.json (version 6) with out-of-source builds and
+CMAKE_EXPORT_COMPILE_COMMANDS=ON:
+
+  - If the environment variable KATEGORY_TEMPORARY is set, use the presets
+    "windows", "windowsRelease", "linux", or "linuxRelease". Build artifacts
+    are written to:
+      <KATEGORY_TEMPORARY>/mesharet/build/<preset>
+
+  - Otherwise, use the local fallback presets "windowsLocal",
+    "windowsLocalRelease", "linuxLocal", or "linuxLocalRelease". Build
+    artifacts are written to:
+      ./build/<preset>   (ignored by Git)
+
+3. Building and Testing on Windows (MSVC + Ninja)
+-------------------------------------------------
+
+Run from a Developer PowerShell or Command Prompt for Visual Studio so that
+cl.exe is on PATH:
+
+  With KATEGORY_TEMPORARY set:
+    cmake --preset windows
+    cmake --build --preset windows
+    ctest --preset windows --output-on-failure
+
+  Without KATEGORY_TEMPORARY (local fallback):
+    cmake --preset windowsLocal
+    cmake --build --preset windowsLocal
+    ctest --preset windowsLocal --output-on-failure
+
+Running the built executables (adjust path if using windowsLocal):
+    & "$env:KATEGORY_TEMPORARY\mesharet\build\windows\mesharet-cli.exe"
+    & "$env:KATEGORY_TEMPORARY\mesharet\build\windows\mesharet.exe"
+
+4. Building and Testing on Linux / WSL2 (GCC 14+ + Ninja)
+---------------------------------------------------------
+
+  With KATEGORY_TEMPORARY set:
+    cmake --preset linux
+    cmake --build --preset linux
+    ctest --preset linux --output-on-failure
+
+  Without KATEGORY_TEMPORARY (local fallback):
+    cmake --preset linuxLocal
+    cmake --build --preset linuxLocal
+    ctest --preset linuxLocal --output-on-failure
+
+Running the built executables (adjust path if using linuxLocal):
+    ./build/linuxLocal/mesharet-cli
+    ./build/linuxLocal/mesharet
+
+5. One-Time Desktop Setup on Linux (GNOME Wayland)
+--------------------------------------------------
+
+Running mesharet as a normal desktop user on Debian 13 GNOME Wayland
+requires two one-time setup steps:
+
+  1) Grant non-root access to /dev/uinput and the "input" group (root):
+       sudo ./src/platform/linux/scripts/setupLinuxPermissions.sh
+
+  2) Install the thin GNOME Shell bridge extension (normal user, no sudo):
+       ./src/platform/linux/scripts/installGnomeExtension.sh
+
+  3) Log out of your GNOME session and log back in once so group membership
+     and the extension are picked up, then enable the extension:
+       gnome-extensions enable mesharet@kategory.de
+
+6. Installing & Creating Distribution Packages (CMake / CPack)
+--------------------------------------------------------------
+
+Direct CMake install (example for Linux into /usr/local):
+    cmake --install build/linuxLocalRelease --prefix /usr/local
+
+Creating release packages in dist/ (<KATEGORY_TEMPORARY>/mesharet/dist when
+KATEGORY_TEMPORARY is set, or ./dist otherwise):
+
+  Windows (produces portable .zip and WiX .msi; signs automatically if
+  Azure Trusted Signing is configured):
+    cmake --preset windowsRelease
+    cmake --build --preset windowsRelease --target packageDist
+
+  Linux (produces portable .tar.gz and Debian .deb including the GNOME
+  Shell extension, .desktop launcher, icon, and udev rules):
+    cmake --preset linuxRelease
+    cmake --build --preset linuxRelease --target packageDist
+
+7. User Configuration
+---------------------
+
+User settings (such as the Mistral API key) are stored outside the source
+tree in the OS standard configuration directory:
+  - Windows: %APPDATA%\mesharet\config.json
+  - Linux:   $XDG_CONFIG_HOME/mesharet/config.json
+             (fallback: ~/.config/mesharet/config.json)
+
+For usage instructions, dictation modes, and configuration options, see
+docs/manual.md.

@@ -49,10 +49,19 @@
 ### Features
 
 ## In Progress
-- [ ] Understand and maybe reorganize source tree.
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done
+- [x] Provide standard GNU files:
+    - [x] COPYING
+    - [x] README
+    - [x] INSTALL
+    - [x] AUTHORS
+    - [x] NEWS
+    - [x] ChangeLog
+    - [x] TODO
+    - [x] THANKS
+- [x] Understand and maybe reorganize source tree.
 - [x] Should we use GitHub Issues?
 - [x] Should we enable a GitHub Security Policy and publish Security Advisories on GitHub?
 - [x] Review missing items in the GitHub Community Standards (e.g., Code of Conduct, Pull Request template)

@@ -1,0 +1,87 @@
+Copyright (C) 2026 Jörg Kunze
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of Mesharet.
+
+Mesharet is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Mesharet is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
+
+==============================================================================
+Mesharet NEWS -- History of user-visible changes
+==============================================================================
+
+Unreleased
+----------
+
+Mesharet v0.3.1 (2026-12-18)
+----------------------------
+
+- Friendly first-run API-key setup prompt: on startup, Mesharet prompts for
+  your Mistral API key if none is configured. Clicking "Later" remembers your
+  choice so sign-in autostart does not nag; attempting to start dictation
+  prompts immediately and resumes listening as soon as a key is saved.
+- Automatic startup at sign-in:
+  - Windows installer (.msi) now includes an optional "Start Mesharet
+    automatically at sign-in" feature (enabled by default), gracefully closes
+    any running Mesharet instance during upgrades/uninstalls, and offers a
+    "Launch Mesharet" option at the end of installation.
+  - Linux Debian package (.deb) now registers autostart automatically and
+    gracefully stops any running older instance during upgrades.
+  - Added a "Start with system" toggle to the Windows system tray menu and
+    the GNOME top-bar menu.
+- Four clear dictation modes with compact single-click HUD buttons (V C E T)
+  and hover tooltips:
+  - V (Verbatim): fast raw speech-to-text with no editorial rewriting.
+  - C (Copy Edit, default): fixes spelling, capitalization, punctuation,
+    grammar, duplicate words, and obvious hesitation fillers while preserving
+    your natural tone and omitting trailing periods on short fragments.
+  - E (Editorial): substantive rewriting, spoken inline meta-instructions
+    (such as audience/tone cues), and fact-checking.
+  - T (Command Line): Linux Bash syntax with a built-in Bash vocabulary for
+    short commands, spoken cues for case/paths/quotes, and Enter held back so
+    you can review commands before executing them.
+- Configurable transcription language (default "auto") in config.json and via
+  "mesharet-cli --language <code>".
+- Added the Mesharet User Manual (docs/manual.md).
+
+Mesharet v0.3.0 (2026-12-17)
+----------------------------
+
+- Ready-to-install release packages for Windows and Linux:
+  - Windows: portable .zip archive and signed WiX .msi installer with Start
+    Menu shortcut and PATH registration for mesharet-cli.
+  - Linux: portable .tar.gz archive and Debian .deb package bundling the
+    GNOME Shell extension, desktop launcher, icon, and /dev/uinput rules.
+- Persistent user configuration stored in your OS config folder (config.json)
+  with owner-only permissions (0600) on Linux, plus a "Configuration..."
+  dialog in both the Windows system tray menu and the GNOME top-bar menu.
+  The MISTRAL_API_KEY environment variable continues to work as a per-shell
+  override.
+
+Mesharet v0.2.0 (2026-12-16)
+----------------------------
+
+- Initial cross-platform voice dictation release for Windows 11 and Linux
+  (Debian 13 / GNOME Wayland), plus the standalone mesharet-cli tool.
+- 2-Stage dictation model: Stage 0 (Idle in the tray/top bar with zero
+  keyboard hooks) and Stage 1 (Active Listening via Ctrl+Shift+H) with a
+  non-focus-stealing, draggable Mini-HUD.
+- Live in-RAM microphone capture with adaptive ambient noise-floor detection
+  (zero audio written to disk) and asynchronous Mistral transcription and
+  text revision.
+- Deterministic text insertion with commit keys (Space, Enter, Shift+Enter,
+  Tab, Arrow keys, Backspace to discard, Esc to stop), spreadsheet cell-edit
+  support (Excel, LibreOffice Calc, Google Sheets), terminal paste support
+  (Ctrl+Shift+V), and automatic clipboard rescue on focus changes.
+- Automatic retry on transient Mistral server errors and About dialogs with
+  GNU GPLv3 license information.

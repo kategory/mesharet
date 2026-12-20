@@ -176,7 +176,7 @@ jobs:
                   sha256sum * > SHA256SUMS.txt
                   cat SHA256SUMS.txt
 
-            - name: Extract release notes from CHANGELOG.md
+            - name: Extract user-facing release notes from NEWS (fallback to CHANGELOG.md)
               id: notes
               env:
                   RELEASE_TAG: ${{ github.ref_name }}
@@ -186,23 +186,49 @@ jobs:
                   from pathlib import Path
 
                   tag = os.environ["RELEASE_TAG"]
-                  prefix = f"## [{tag}]"
-                  lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+                  text = ""
 
-                  start = -1
-                  for idx, line in enumerate(lines):
-                      if line.startswith(prefix):
-                          start = idx + 1
-                          break
-
-                  body = []
-                  if start != -1:
-                      for line in lines[start:]:
-                          if line.startswith("## "):
+                  # 1. Prefer user-facing release highlights from GNU NEWS
+                  newsPath = Path("NEWS")
+                  if newsPath.is_file():
+                      newsLines = newsPath.read_text(encoding="utf-8").splitlines()
+                      newsPrefix = f"Mesharet {tag} ("
+                      start = -1
+                      for idx in range(len(newsLines) - 1):
+                          if newsLines[idx].startswith(newsPrefix) and set(newsLines[idx + 1].strip()) == {"-"}:
+                              start = idx + 2
                               break
-                          body.append(line)
+                      if start != -1:
+                          body = []
+                          for idx in range(start, len(newsLines)):
+                              if (
+                                  idx + 1 < len(newsLines)
+                                  and newsLines[idx].startswith("Mesharet v")
+                                  and set(newsLines[idx + 1].strip()) == {"-"}
+                              ):
+                                  break
+                              body.append(newsLines[idx])
+                          text = "\n".join(body).strip()
+                          if text:
+                              text += "\n\n---\n*For full technical details, see [CHANGELOG.md](https://github.com/kategory/mesharet/blob/main/CHANGELOG.md).*"
 
-                  text = "\n".join(body).strip()
+                  # 2. Fallback to CHANGELOG.md if no NEWS section exists for this tag
+                  if not text and Path("CHANGELOG.md").is_file():
+                      prefix = f"## [{tag}]"
+                      lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+                      start = -1
+                      for idx, line in enumerate(lines):
+                          if line.startswith(prefix):
+                              start = idx + 1
+                              break
+                      if start != -1:
+                          body = []
+                          for line in lines[start:]:
+                              if line.startswith("## "):
+                                  break
+                              body.append(line)
+                          text = "\n".join(body).strip()
+
                   notesPath = Path("/tmp/releaseNotes.md")
                   if text:
                       notesPath.write_text(text + "\n", encoding="utf-8")

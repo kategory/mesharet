@@ -483,19 +483,19 @@ if(Python3_FOUND)
     add_custom_target(releasePatch
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" patch
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping patch version, rotating docs/TASKS.md & CHANGELOG.md, tagging, and pushing"
+        COMMENT "Bumping patch version, rotating docs/TODO.md, CHANGELOG.md & NEWS, updating ChangeLog, tagging, and pushing"
         USES_TERMINAL
     )
     add_custom_target(releaseMinor
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" minor
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping minor version, rotating docs/TASKS.md & CHANGELOG.md, tagging, and pushing"
+        COMMENT "Bumping minor version, rotating docs/TODO.md, CHANGELOG.md & NEWS, updating ChangeLog, tagging, and pushing"
         USES_TERMINAL
     )
     add_custom_target(releaseMajor
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" major
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping major version, rotating docs/TASKS.md & CHANGELOG.md, tagging, and pushing"
+        COMMENT "Bumping major version, rotating docs/TODO.md, CHANGELOG.md & NEWS, updating ChangeLog, tagging, and pushing"
         USES_TERMINAL
     )
 
