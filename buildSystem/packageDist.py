@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -106,6 +107,86 @@ def collectDeliverables(stagingOutDir: Path, suffixes: tuple[str, ...]) -> list[
         if entry.is_file() and any(entry.name.endswith(sfx) for sfx in suffixes):
             found.append(entry)
     return found
+
+
+def detectGitQualifier(sourceDir: Path) -> str:
+    """Return a filename qualifier reflecting Git state relative to SemVer release tags.
+
+    Returns:
+      - "" if Git is unavailable, sourceDir is not a Git repository, or HEAD is
+        cleanly on an exact vX.Y.Z release tag.
+      - "<shortHash>" if HEAD has commits after the last release tag (clean tree).
+      - "changed" if HEAD is on an exact release tag with uncommitted changes.
+      - "<shortHash>-changed" if HEAD is after a release tag with uncommitted changes.
+    """
+    try:
+        inside = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=str(sourceDir),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return ""
+
+    if inside.returncode != 0 or inside.stdout.strip().lower() != "true":
+        return ""
+
+    parts: list[str] = []
+
+    exactTag = subprocess.run(
+        ["git", "describe", "--tags", "--exact-match", "--match", "v[0-9]*", "HEAD"],
+        cwd=str(sourceDir),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if exactTag.returncode != 0:
+        shortHash = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(sourceDir),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if shortHash.returncode == 0 and shortHash.stdout.strip():
+            parts.append(shortHash.stdout.strip())
+
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=str(sourceDir),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if status.returncode == 0 and status.stdout.strip():
+        parts.append("changed")
+
+    return "-".join(parts)
+
+
+def decorateDeliverableName(fileName: str, qualifier: str) -> str:
+    """Insert a Git qualifier right after the semantic version in a package filename."""
+    if not qualifier:
+        return fileName
+
+    decorated, count = re.subn(
+        r"([_-]\d+\.\d+\.\d+)(?=[_-])",
+        rf"\1-{qualifier}",
+        fileName,
+        count=1,
+    )
+    if count > 0:
+        return decorated
+
+    for compoundSuffix in (".tar.gz", ".tar.xz", ".tar.bz2"):
+        if fileName.endswith(compoundSuffix):
+            stem = fileName[: -len(compoundSuffix)]
+            return f"{stem}-{qualifier}{compoundSuffix}"
+
+    path = Path(fileName)
+    return f"{path.stem}-{qualifier}{path.suffix}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -182,9 +263,14 @@ def main(argv: list[str] | None = None) -> int:
                 if not signWindows.signFile(artifact, requireSigning=args.require_signing):
                     return 1
 
+    gitQualifier = detectGitQualifier(sourceDir)
+    if gitQualifier:
+        print(f"\n[PACK] Non-release Git state detected: appending '-{gitQualifier}' to deliverable names")
+
     print(f"\n[PACK] Copying deliverables to: {distDir}")
     for artifact in deliverables:
-        destPath = distDir / artifact.name
+        destName = decorateDeliverableName(artifact.name, gitQualifier)
+        destPath = distDir / destName
         shutil.copy2(artifact, destPath)
         sizeKb = destPath.stat().st_size / 1024.0
         print(f"  + {destPath} ({sizeKb:.1f} KiB)")

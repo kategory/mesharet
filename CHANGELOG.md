@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Git-Aware Deliverable Filenames in `packageDist` (`buildSystem/packageDist.py`, `tests/testPackaging.py`)**:
+  - Automatically appends `-<shortHash>`, `-changed`, or `-<shortHash>-changed` after the semantic version in `dist/` deliverable filenames whenever building from commits after the last `vX.Y.Z` release tag and/or with uncommitted working-tree changes, while keeping exact tagged releases (CI) and Git-less source-tarball builds unsuffixed and preserving numeric WiX/CPack internal versions.
 - **GNU Standard `docs/THANKS` File**:
   - Added plain-text `docs/THANKS` with the `Copyright (C)` / GPLv3 header and purpose notice, and documented it in `AGENTS.md` (Section 8 — *Standard GNU Files*).
 - **GNU Standard `ChangeLog` & Incremental Release Prepending**:

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -190,6 +191,69 @@ class TestPackageDist(unittest.TestCase):
                 [p.name for p in found],
                 ["mesharet-0.2.0-windows-x64.msi", "mesharet-0.2.0-windows-x64.zip"],
             )
+
+    def testDecorateDeliverableName(self) -> None:
+        self.assertEqual(
+            packageDist.decorateDeliverableName("mesharet-0.3.1-windows-x64.msi", ""),
+            "mesharet-0.3.1-windows-x64.msi",
+        )
+        self.assertEqual(
+            packageDist.decorateDeliverableName("mesharet-0.3.1-windows-x64.msi", "1845816"),
+            "mesharet-0.3.1-1845816-windows-x64.msi",
+        )
+        self.assertEqual(
+            packageDist.decorateDeliverableName("mesharet-0.3.1-linux-x64.tar.gz", "1845816-changed"),
+            "mesharet-0.3.1-1845816-changed-linux-x64.tar.gz",
+        )
+        self.assertEqual(
+            packageDist.decorateDeliverableName("mesharet_0.3.1_amd64.deb", "changed"),
+            "mesharet_0.3.1-changed_amd64.deb",
+        )
+        self.assertEqual(
+            packageDist.decorateDeliverableName("mesharet_0.3.1_amd64.deb", "1845816-changed"),
+            "mesharet_0.3.1-1845816-changed_amd64.deb",
+        )
+
+    def testDetectGitQualifierAcrossStates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repoDir = Path(tmp)
+            # Non-Git directory (e.g., extracted source tarball) -> empty qualifier
+            self.assertEqual(packageDist.detectGitQualifier(repoDir), "")
+
+            def git(*args: str) -> str:
+                res = subprocess.run(
+                    ["git", *args],
+                    cwd=str(repoDir),
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                )
+                return res.stdout.strip()
+
+            git("init", "-b", "main")
+            git("config", "user.name", "Test User")
+            git("config", "user.email", "test@example.com")
+            (repoDir / "file.txt").write_text("v1\n", encoding="utf-8")
+            git("add", "file.txt")
+            git("commit", "-m", "Initial")
+            git("tag", "-a", "v0.3.1", "-m", "Release v0.3.1")
+
+            # Exact tag, clean tree -> ""
+            self.assertEqual(packageDist.detectGitQualifier(repoDir), "")
+
+            # Exact tag, uncommitted change -> "changed"
+            (repoDir / "file.txt").write_text("v1-edit\n", encoding="utf-8")
+            self.assertEqual(packageDist.detectGitQualifier(repoDir), "changed")
+
+            # Commit after tag, clean tree -> "<shortHash>"
+            git("add", "file.txt")
+            git("commit", "-m", "Post-release work")
+            shortHash = git("rev-parse", "--short", "HEAD")
+            self.assertEqual(packageDist.detectGitQualifier(repoDir), shortHash)
+
+            # Commit after tag, uncommitted change -> "<shortHash>-changed"
+            (repoDir / "file.txt").write_text("v2-edit\n", encoding="utf-8")
+            self.assertEqual(packageDist.detectGitQualifier(repoDir), f"{shortHash}-changed")
 
 
 if __name__ == "__main__":
