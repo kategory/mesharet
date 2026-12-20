@@ -32,7 +32,7 @@ jobs:
         runs-on: windows-latest
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Configure MSVC developer environment
               uses: ilammy/msvc-dev-cmd@v1
@@ -70,7 +70,7 @@ jobs:
 
             - name: Sign Windows executables (Azure Trusted Signing)
               if: steps.signing.outputs.enabled == 'true'
-              uses: azure/trusted-signing-action@v0
+              uses: azure/trusted-signing-action@v2
               with:
                   azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
                   azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -89,7 +89,7 @@ jobs:
 
             - name: Sign Windows MSI installer (Azure Trusted Signing)
               if: steps.signing.outputs.enabled == 'true'
-              uses: azure/trusted-signing-action@v0
+              uses: azure/trusted-signing-action@v2
               with:
                   azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
                   azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -104,7 +104,7 @@ jobs:
                   timestamp-digest: SHA256
 
             - name: Upload Windows deliverables
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: dist-windows
                   path: |
@@ -117,7 +117,7 @@ jobs:
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Install build & packaging dependencies (GCC 14, Ninja, libcurl, libsystemd, dpkg-dev)
               run: |
@@ -140,7 +140,7 @@ jobs:
               run: cmake --build --preset linuxLocalRelease --target packageDist
 
             - name: Upload Linux deliverables
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: dist-linux
                   path: |
@@ -156,16 +156,16 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Download Windows deliverables
-              uses: actions/download-artifact@v4
+              uses: actions/download-artifact@v8
               with:
                   name: dist-windows
                   path: release-assets
 
             - name: Download Linux deliverables
-              uses: actions/download-artifact@v4
+              uses: actions/download-artifact@v8
               with:
                   name: dist-linux
                   path: release-assets
