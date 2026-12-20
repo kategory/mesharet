@@ -29,9 +29,10 @@ if [[ "${EUID}" -eq 0 ]]; then
 fi
 
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repoRoot="$(cd "${scriptDir}/.." && pwd)"
+srcDir="$(cd "${scriptDir}/../../.." && pwd)"
+repoRoot="$(cd "${srcDir}/.." && pwd)"
 extensionUuid="mesharet@kategory.de"
-sourceDir="${repoRoot}/platform/linux/gnomeExtension/${extensionUuid}"
+sourceDir="${srcDir}/platform/linux/gnomeExtension/${extensionUuid}"
 targetDir="${XDG_DATA_HOME:-${HOME}/.local/share}/gnome-shell/extensions/${extensionUuid}"
 
 if [[ ! -d "${sourceDir}" ]]; then
@@ -47,8 +48,8 @@ cp "${sourceDir}/extension.js" "${targetDir}/"
 cp "${sourceDir}/stylesheet.css" "${targetDir}/"
 cp "${sourceDir}/schemas/org.gnome.shell.extensions.mesharet.gschema.xml" "${targetDir}/schemas/"
 
-if [[ -f "${repoRoot}/assets/kategory.svg" ]]; then
-    cp "${repoRoot}/assets/kategory.svg" "${targetDir}/icons/kategory.svg"
+if [[ -f "${srcDir}/assets/kategory.svg" ]]; then
+    cp "${srcDir}/assets/kategory.svg" "${targetDir}/icons/kategory.svg"
 fi
 if [[ -f "${repoRoot}/COPYING" ]]; then
     cp "${repoRoot}/COPYING" "${targetDir}/COPYING"

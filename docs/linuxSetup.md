@@ -36,7 +36,7 @@ sudo apt install -y \
 
 * **`g++`** — GCC 14+ (required for C++23 `<print>` and `<expected>`).
 * **`cmake`, `ninja-build`, `pkg-config`** — Build system and generator used by `CMakePresets.json`.
-* **`libcurl4-openssl-dev`** — HTTPS client (`platform/linux/linuxHttpClient.cpp`) for Mistral STT & LLM API calls in both `mesharet` and `mesharet-cli`.
+* **`libcurl4-openssl-dev`** — HTTPS client (`src/platform/linux/linuxHttpClient.cpp`) for Mistral STT & LLM API calls in both `mesharet` and `mesharet-cli`.
 * **`libsystemd-dev`** — `sd-bus` Session D-Bus integration (`de.kategory.Mesharet`) between the C++ daemon and desktop shell bridges.
 * **`libglib2.0-bin`** — Provides `glib-compile-schemas` for compiling the GNOME Shell extension GSettings schema.
 * **`zenity` & `at-spi2-core`** — Fallback graphical dialogs (`LinuxNotifier`).
@@ -65,7 +65,7 @@ Because Wayland intentionally blocks unprivileged applications from intercepting
 ### Step 3.1: Grant `/dev/uinput` & `input` Group Permissions (One-Time Root Step)
 
 ```bash
-sudo ./scripts/setupLinuxPermissions.sh
+sudo ./src/platform/linux/scripts/setupLinuxPermissions.sh
 ```
 
 This script:
@@ -76,7 +76,7 @@ This script:
 ### Step 3.2: Install the GNOME Shell Extension (Normal User, No `sudo`)
 
 ```bash
-./scripts/installGnomeExtension.sh
+./src/platform/linux/scripts/installGnomeExtension.sh
 ```
 
 ### Step 3.3: Log Out & Log Back In Once, Then Enable the Extension
@@ -153,5 +153,5 @@ Assuming the `linux` preset (adjust the path to `./build/linuxLocal/...` if usin
 Run `clang-tidy` against the Linux build's `compile_commands.json`:
 
 ```bash
-clang-tidy -p "$KATEGORY_TEMPORARY/mesharet/build/linux" --warnings-as-errors='*' platform/linux/linuxDesktopApp.cpp
+clang-tidy -p "$KATEGORY_TEMPORARY/mesharet/build/linux" --warnings-as-errors='*' src/platform/linux/linuxDesktopApp.cpp
 ```

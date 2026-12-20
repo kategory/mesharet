@@ -51,7 +51,7 @@ constexpr std::uint16_t virtualProductId = 0x4D53; // "MS"
 constexpr std::string_view permissionSetupHint =
     "Linux input permissions are missing for /dev/uinput or /dev/input/event*.\n"
     "Run once as root:\n"
-    "  sudo ./scripts/setupLinuxPermissions.sh\n"
+    "  sudo ./src/platform/linux/scripts/setupLinuxPermissions.sh\n"
     "Then log out and log back in so the 'input' group takes effect (see docs/linuxSetup.md).";
 
 template <std::size_t BitArrayBytes>

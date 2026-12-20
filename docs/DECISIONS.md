@@ -265,3 +265,20 @@ Users need a persistent, OS-standard place to store application configuration—
 2. **Precedence (`MISTRAL_API_KEY` > `config.json`):** Both `MISTRAL_API_KEY` and `config.json` (`mistralApiKey`) are supported. When both are set, the `MISTRAL_API_KEY` environment variable takes precedence so users can keep their default API key in `config.json` and temporarily override it from a shell session.
 3. **Linux File Permissions (`0600`):** On Linux/POSIX, `config.json` is created and updated with strict owner-only permissions (`0600`, via `open(..., O_CREAT | O_TRUNC, 0600)` + `fchmod(fd, 0600)`) so secrets such as the Mistral API key cannot be read by other local users.
 4. **Tray Configuration UI:** Expose a `Configuration...` entry in the system tray / top-bar menu on both Windows and Linux (GNOME Shell via D-Bus `GetConfig` / `SetMistralApiKey`) that updates `config.json` and refreshes the active `MistralClient` without restarting `mesharet`.
+
+---
+
+## ADR-012: Unified `src/` Application Tree, `buildSystem/`, Lean Root & Removal of `internal/`
+
+* **Date:** 2026-12-19 – 2026-12-20
+* **Status:** Accepted
+
+### Context
+As Mesharet grew, the repository root accumulated separate top-level folders for C++ libraries (`core/`, `platform/`), entry points (`src/`), assets (`assets/`), embedded system prompts (`prompts/`), CMake helpers (`cmake/`), mixed developer/end-user scripts (`scripts/`), and project documentation (`DECISIONS.md`, `SECURITY.md`, `TASKS.md`). Meanwhile, `internal/` (carried over from closed-source Sunshine conventions to keep non-shipped files out of customer packages) remained unused because Mesharet is a public open-source GitHub repository where anything committed is public.
+
+### Decision
+1. **Unified `src/` Umbrella:** Define `src/` as **everything that is part of the shipped application, regardless of language** — containing `src/app/` (`mainGui.cpp`, `mainCli.cpp`), `src/assets/`, `src/core/`, `src/platform/` (including `linux/gnomeExtension/`, `linux/packaging/`, `linux/scripts/`, and `windows/packaging/`), and `src/prompts/`.
+2. **Consolidated `buildSystem/` Directory:** Move shipped end-user Linux setup scripts (`installGnomeExtension.sh`, `setupLinuxPermissions.sh`) into `src/platform/linux/scripts/`, rename root `scripts/` to `buildSystem/` (avoiding any collision with `./build/` in `.gitignore` and `CMakePresets.json`), and move `cmake/` into `buildSystem/cmake/`.
+3. **Lean Repository Root:** Move `DECISIONS.md`, `SECURITY.md`, and `TASKS.md` into `docs/`, keeping only tool/CMake/Git/GitHub/agent/licensing root files (`CMakeLists.txt`, `CMakePresets.json`, dotfiles, `AGENTS.md`, `GEMINI.md`, `README.md`, `CHANGELOG.md`, `AUTHORS`, `COPYING`, `THIRD_PARTY_LICENSES.md`) in the repository root.
+4. **Include Hygiene:** Point `mesharetCore`'s `PUBLIC` include directory at `${CMAKE_SOURCE_DIR}/src` instead of `${CMAKE_SOURCE_DIR}` so all `#include "core/..."` and `#include "platform/..."` directives remain unchanged while keeping the repository root off the compiler include path.
+5. **Remove `internal/`:** Delete the unused `internal/` directory and its rule in `AGENTS.md`.

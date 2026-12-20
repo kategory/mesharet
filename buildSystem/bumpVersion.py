@@ -19,7 +19,7 @@
 
 """Automate SemVer releases for Mesharet.
 
-Bumps the version in CMakeLists.txt, rotates TASKS.md (## Done) and
+Bumps the version in CMakeLists.txt, rotates docs/TASKS.md (## Done) and
 CHANGELOG.md (## [Unreleased]) into ## [vX.Y.Z] - YYYY-MM-DD, commits the
 release files, creates an annotated Git tag vX.Y.Z, and pushes both the
 branch and the tag to origin.
@@ -144,7 +144,7 @@ def findLevel2SectionRange(lines: list[str], headingText: str) -> tuple[int, int
 
 
 def rotateTasksMarkdown(content: str, versionTag: str, releaseDate: str) -> str:
-    """Rotate '## Done' in TASKS.md into '## [vX.Y.Z] - YYYY-MM-DD'."""
+    """Rotate '## Done' in docs/TASKS.md into '## [vX.Y.Z] - YYYY-MM-DD'."""
     lines = content.splitlines()
     startIndex, endIndex = findLevel2SectionRange(lines, "## Done")
     doneBody = lines[startIndex + 1 : endIndex]
@@ -258,7 +258,7 @@ def performRelease(
 ) -> str:
     """Execute the full release bump workflow and return the new version tag."""
     cmakePath = repoRoot / "CMakeLists.txt"
-    tasksPath = repoRoot / "TASKS.md"
+    tasksPath = repoRoot / "docs" / "TASKS.md"
     changelogPath = repoRoot / "CHANGELOG.md"
 
     for requiredPath in (cmakePath, tasksPath, changelogPath):
@@ -297,11 +297,11 @@ def performRelease(
     changelogPath.write_text(updatedChangelog, encoding="utf-8", newline="\n")
 
     if noGit:
-        print("Updated CMakeLists.txt, TASKS.md, and CHANGELOG.md (Git operations skipped).")
+        print("Updated CMakeLists.txt, docs/TASKS.md, and CHANGELOG.md (Git operations skipped).")
         return versionTag
 
     releaseMessage = f"Release {versionTag}"
-    runGit(repoRoot, ["add", "CMakeLists.txt", "TASKS.md", "CHANGELOG.md"])
+    runGit(repoRoot, ["add", "CMakeLists.txt", "docs/TASKS.md", "CHANGELOG.md"])
     runGit(repoRoot, ["commit", "-m", releaseMessage], captureOutput=False)
     runGit(repoRoot, ["tag", "-a", versionTag, "-m", releaseMessage], captureOutput=False)
 
@@ -316,7 +316,7 @@ def performRelease(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="Bump Mesharet version, rotate TASKS.md & CHANGELOG.md, tag, and push."
+        description="Bump Mesharet version, rotate docs/TASKS.md & CHANGELOG.md, tag, and push."
     )
     parser.add_argument(
         "bumpKind",

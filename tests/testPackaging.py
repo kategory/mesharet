@@ -17,7 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Unit tests for scripts/signWindows.py and scripts/packageDist.py."""
+"""Unit tests for buildSystem/signWindows.py and buildSystem/packageDist.py."""
 
 from __future__ import annotations
 
@@ -30,9 +30,9 @@ from pathlib import Path
 from unittest import mock
 
 repoRoot = Path(__file__).resolve().parent.parent
-scriptsDir = repoRoot / "scripts"
-if str(scriptsDir) not in sys.path:
-    sys.path.insert(0, str(scriptsDir))
+buildSystemDir = repoRoot / "buildSystem"
+if str(buildSystemDir) not in sys.path:
+    sys.path.insert(0, str(buildSystemDir))
 
 import packageDist  # noqa: E402
 import signWindows  # noqa: E402

@@ -17,7 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Unit and integration tests for scripts/bumpVersion.py."""
+"""Unit and integration tests for buildSystem/bumpVersion.py."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ import tempfile
 import unittest
 
 repoRoot = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(repoRoot / "scripts"))
+sys.path.insert(0, str(repoRoot / "buildSystem"))
 
 import bumpVersion  # noqa: E402
 
@@ -178,7 +178,8 @@ class TestBumpVersion(unittest.TestCase):
                 encoding="utf-8",
                 newline="\n",
             )
-            (workDir / "TASKS.md").write_text(
+            (workDir / "docs").mkdir(parents=True, exist_ok=True)
+            (workDir / "docs" / "TASKS.md").write_text(
                 "# Tasks\n\n## Done\n- [x] Ship v0.1.1\n\n### Issues\n\n### Features\n\n## Plan\n",
                 encoding="utf-8",
                 newline="\n",
@@ -204,7 +205,7 @@ class TestBumpVersion(unittest.TestCase):
             self.assertEqual(tag, "v0.1.1")
 
             self.assertIn("VERSION 0.1.1", (workDir / "CMakeLists.txt").read_text(encoding="utf-8"))
-            self.assertIn("## [v0.1.1] - 2026-12-16", (workDir / "TASKS.md").read_text(encoding="utf-8"))
+            self.assertIn("## [v0.1.1] - 2026-12-16", (workDir / "docs" / "TASKS.md").read_text(encoding="utf-8"))
             self.assertIn("## [v0.1.1] - 2026-12-16", (workDir / "CHANGELOG.md").read_text(encoding="utf-8"))
 
             commitSubject = runGitCommand(workDir, ["log", "-1", "--pretty=%s"])

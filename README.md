@@ -34,11 +34,14 @@ A lean, fast-starting, cross-platform dictation and text-processing tool written
 
 ## Architecture Overview
 
-- **`core/` (`mesharetCore` static library):** 100% platform-independent C++23 business logic (shared across Windows, Linux Desktop, Linux CLI, and future Android NDK / Bash extensions).
-- **`platform/`:** Minimal OS-specific adapters behind C++23 interfaces, separated into `platform/windows/` and `platform/linux/` (including `platform/linux/gnomeExtension/mesharet@kategory.de/` for GNOME Wayland).
-- **Two Entry Points:**
+All shipped application inputs (C++, GNOME Shell JS/CSS, embedded Markdown prompts, visual assets, packaging metadata, and end-user setup scripts) live under **`src/`**:
+
+- **`src/core/` (`mesharetCore` static library):** 100% platform-independent C++23 business logic (shared across Windows, Linux Desktop, Linux CLI, and future Android NDK / Bash extensions).
+- **`src/platform/`:** Minimal OS-specific adapters behind C++23 interfaces, separated into `src/platform/windows/` and `src/platform/linux/` (including `src/platform/linux/gnomeExtension/mesharet@kategory.de/` for GNOME Wayland and end-user setup scripts under `src/platform/linux/scripts/`).
+- **`src/app/` — Two Entry Points:**
   - **`mesharet`:** Graphical/background dictation entry point (Win32 `/SUBSYSTEM:WINDOWS` on Windows; Wayland/GNOME Session D-Bus daemon with `evdev`/`uinput` Stage-1 proxy and headless `stdout` fallback on Linux).
   - **`mesharet-cli`:** Pure command-line entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux/WSL) for recording, transcribing, LLM testing, scripts, and headless environments.
+- **`src/assets/` & `src/prompts/`:** Bundled visual assets (`kategory.svg`, `kategory.png`, `favicon.ico`) and build-time embedded Markdown system prompts.
 
 ---
 
@@ -129,13 +132,13 @@ cmake --build --preset linuxRelease --target packageDist
 
 ## Release Versioning
 
-Three CMake custom targets automate SemVer releases (`vX.Y.Z`) via [`scripts/bumpVersion.py`](scripts/bumpVersion.py):
+Three CMake custom targets automate SemVer releases (`vX.Y.Z`) via [`buildSystem/bumpVersion.py`](buildSystem/bumpVersion.py):
 
 - **`releasePatch`** — increments the patch version (`0.1.0` → `0.1.1`)
 - **`releaseMinor`** — increments the minor version (`0.1.0` → `0.2.0`)
 - **`releaseMajor`** — increments the major version (`0.1.0` → `1.0.0`)
 
-Each target requires a clean Git working tree, runs `git pull --ff-only`, bumps `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotates `## Done` in `TASKS.md` (omitting empty subsections and recreating a clean `## Done` template) and `## [Unreleased]` in `CHANGELOG.md` into `## [vX.Y.Z] - YYYY-MM-DD`, commits the three release files (`Release vX.Y.Z`), creates an annotated tag (`vX.Y.Z`), and pushes both the branch and the tag to `origin`.
+Each target requires a clean Git working tree, runs `git pull --ff-only`, bumps `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotates `## Done` in `docs/TASKS.md` (omitting empty subsections and recreating a clean `## Done` template) and `## [Unreleased]` in `CHANGELOG.md` into `## [vX.Y.Z] - YYYY-MM-DD`, commits the three release files (`Release vX.Y.Z`), creates an annotated tag (`vX.Y.Z`), and pushes both the branch and the tag to `origin`.
 
 ```powershell
 # Example (or trigger directly from the CMake Tools sidebar):

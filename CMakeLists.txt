@@ -84,30 +84,30 @@ string(TIMESTAMP mesharetBuildTimestamp "%Y-%m-%dT%H:%M:%SZ" UTC)
 
 # Generate versionInfo.hpp strictly inside the external build directory
 configure_file(
-    "${CMAKE_SOURCE_DIR}/core/versionInfo.hpp.in"
+    "${CMAKE_SOURCE_DIR}/src/core/versionInfo.hpp.in"
     "${CMAKE_BINARY_DIR}/generated/core/versionInfo.hpp"
     @ONLY
 )
 
-# Embed human-readable Markdown system prompts (prompts/*.md) into a generated header
+# Embed human-readable Markdown system prompts (src/prompts/*.md) into a generated header
 # inside the external build directory so binaries remain self-contained and rebuild
 # automatically whenever any prompt Markdown file changes.
 set(mesharetEmbeddedPromptsHeader "${CMAKE_BINARY_DIR}/generated/core/embeddedPrompts.hpp")
 set(mesharetPromptFiles
-    "${CMAKE_SOURCE_DIR}/prompts/copyEdit.md"
-    "${CMAKE_SOURCE_DIR}/prompts/editorial.md"
-    "${CMAKE_SOURCE_DIR}/prompts/commandLine.md"
+    "${CMAKE_SOURCE_DIR}/src/prompts/copyEdit.md"
+    "${CMAKE_SOURCE_DIR}/src/prompts/editorial.md"
+    "${CMAKE_SOURCE_DIR}/src/prompts/commandLine.md"
 )
 add_custom_command(
     OUTPUT "${mesharetEmbeddedPromptsHeader}"
     COMMAND "${CMAKE_COMMAND}"
-        "-DPROMPTS_DIR=${CMAKE_SOURCE_DIR}/prompts"
+        "-DPROMPTS_DIR=${CMAKE_SOURCE_DIR}/src/prompts"
         "-DOUTPUT_HEADER=${mesharetEmbeddedPromptsHeader}"
-        -P "${CMAKE_SOURCE_DIR}/cmake/embedPrompts.cmake"
+        -P "${CMAKE_SOURCE_DIR}/buildSystem/cmake/embedPrompts.cmake"
     DEPENDS
-        "${CMAKE_SOURCE_DIR}/cmake/embedPrompts.cmake"
+        "${CMAKE_SOURCE_DIR}/buildSystem/cmake/embedPrompts.cmake"
         ${mesharetPromptFiles}
-    COMMENT "Embedding Markdown system prompts from prompts/*.md"
+    COMMENT "Embedding Markdown system prompts from src/prompts/*.md"
     VERBATIM
 )
 add_custom_target(mesharetEmbeddedPrompts DEPENDS "${mesharetEmbeddedPromptsHeader}")
@@ -124,27 +124,27 @@ endif()
 # 1. Core static library (100% platform-independent C++23)
 # ------------------------------------------------------------------------------
 add_library(mesharetCore STATIC
-    core/aiConfig.hpp
-    core/aiConfig.cpp
-    core/greeting.hpp
-    core/greeting.cpp
-    core/httpClient.hpp
-    core/interactionModel.hpp
-    core/interactionModel.cpp
-    core/licenseInfo.hpp
-    core/licenseInfo.cpp
-    core/mistralClient.hpp
-    core/mistralClient.cpp
-    core/userConfig.hpp
-    core/userConfig.cpp
-    core/vadAudioBuffer.hpp
-    core/vadAudioBuffer.cpp
-    core/wavEncoder.hpp
-    core/wavEncoder.cpp
+    src/core/aiConfig.hpp
+    src/core/aiConfig.cpp
+    src/core/greeting.hpp
+    src/core/greeting.cpp
+    src/core/httpClient.hpp
+    src/core/interactionModel.hpp
+    src/core/interactionModel.cpp
+    src/core/licenseInfo.hpp
+    src/core/licenseInfo.cpp
+    src/core/mistralClient.hpp
+    src/core/mistralClient.cpp
+    src/core/userConfig.hpp
+    src/core/userConfig.cpp
+    src/core/vadAudioBuffer.hpp
+    src/core/vadAudioBuffer.cpp
+    src/core/wavEncoder.hpp
+    src/core/wavEncoder.cpp
 )
 target_include_directories(mesharetCore
     PUBLIC
-        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/src"
         "${CMAKE_BINARY_DIR}/generated"
 )
 target_link_libraries(mesharetCore
@@ -158,31 +158,31 @@ add_dependencies(mesharetCore mesharetEmbeddedPrompts)
 # 2. Platform adapter library (OS-specific glue code)
 # ------------------------------------------------------------------------------
 add_library(mesharetPlatform STATIC
-    platform/audioCapture.hpp
-    platform/autostart.hpp
-    platform/desktopApp.hpp
-    platform/httpClientFactory.hpp
-    platform/miniaudioCapture.hpp
-    platform/miniaudioCapture.cpp
-    platform/notifier.hpp
-    platform/consoleNotifier.hpp
-    platform/consoleNotifier.cpp
+    src/platform/audioCapture.hpp
+    src/platform/autostart.hpp
+    src/platform/desktopApp.hpp
+    src/platform/httpClientFactory.hpp
+    src/platform/miniaudioCapture.hpp
+    src/platform/miniaudioCapture.cpp
+    src/platform/notifier.hpp
+    src/platform/consoleNotifier.hpp
+    src/platform/consoleNotifier.cpp
 )
 
 if(WIN32)
     target_sources(mesharetPlatform PRIVATE
-        platform/windows/resource.hpp
-        platform/windows/windowsAutostart.cpp
-        platform/windows/windowsDesktopApp.hpp
-        platform/windows/windowsDesktopApp.cpp
-        platform/windows/windowsHttpClient.hpp
-        platform/windows/windowsHttpClient.cpp
-        platform/windows/windowsMiniHud.hpp
-        platform/windows/windowsMiniHud.cpp
-        platform/windows/windowsNotifier.hpp
-        platform/windows/windowsNotifier.cpp
-        platform/windows/windowsTextInjector.hpp
-        platform/windows/windowsTextInjector.cpp
+        src/platform/windows/resource.hpp
+        src/platform/windows/windowsAutostart.cpp
+        src/platform/windows/windowsDesktopApp.hpp
+        src/platform/windows/windowsDesktopApp.cpp
+        src/platform/windows/windowsHttpClient.hpp
+        src/platform/windows/windowsHttpClient.cpp
+        src/platform/windows/windowsMiniHud.hpp
+        src/platform/windows/windowsMiniHud.cpp
+        src/platform/windows/windowsNotifier.hpp
+        src/platform/windows/windowsNotifier.cpp
+        src/platform/windows/windowsTextInjector.hpp
+        src/platform/windows/windowsTextInjector.cpp
     )
     target_link_libraries(mesharetPlatform PRIVATE advapi32 user32 gdi32 shell32 comctl32 dwmapi winhttp ole32)
 elseif(UNIX)
@@ -191,16 +191,16 @@ elseif(UNIX)
     pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 
     target_sources(mesharetPlatform PRIVATE
-        platform/linux/linuxAutostart.cpp
-        platform/linux/linuxDbusBridge.hpp
-        platform/linux/linuxDbusBridge.cpp
-        platform/linux/linuxDesktopApp.hpp
-        platform/linux/linuxDesktopApp.cpp
-        platform/linux/linuxHttpClient.cpp
-        platform/linux/linuxInputProxy.hpp
-        platform/linux/linuxInputProxy.cpp
-        platform/linux/linuxNotifier.hpp
-        platform/linux/linuxNotifier.cpp
+        src/platform/linux/linuxAutostart.cpp
+        src/platform/linux/linuxDbusBridge.hpp
+        src/platform/linux/linuxDbusBridge.cpp
+        src/platform/linux/linuxDesktopApp.hpp
+        src/platform/linux/linuxDesktopApp.cpp
+        src/platform/linux/linuxHttpClient.cpp
+        src/platform/linux/linuxInputProxy.hpp
+        src/platform/linux/linuxInputProxy.cpp
+        src/platform/linux/linuxNotifier.hpp
+        src/platform/linux/linuxNotifier.cpp
     )
     target_link_libraries(mesharetPlatform PRIVATE
         CURL::libcurl
@@ -223,23 +223,23 @@ target_link_libraries(mesharetPlatform
 # ------------------------------------------------------------------------------
 if(WIN32)
     add_executable(mesharet WIN32
-        src/mainGui.cpp
-        platform/windows/mesharet.manifest
-        platform/windows/mesharet.rc
+        src/app/mainGui.cpp
+        src/platform/windows/mesharet.manifest
+        src/platform/windows/mesharet.rc
     )
     if(MSVC)
         # Allow standard int main() while keeping /SUBSYSTEM:WINDOWS (no console flash)
         target_link_options(mesharet PRIVATE /ENTRY:mainCRTStartup)
     endif()
 else()
-    add_executable(mesharet src/mainGui.cpp)
+    add_executable(mesharet src/app/mainGui.cpp)
 endif()
 target_link_libraries(mesharet PRIVATE mesharetPlatform mesharetWarnings)
 
 # ------------------------------------------------------------------------------
 # 4. Entry Point B: CLI executable (mesharet-cli)
 # ------------------------------------------------------------------------------
-add_executable(mesharet-cli src/mainCli.cpp)
+add_executable(mesharet-cli src/app/mainCli.cpp)
 target_link_libraries(mesharet-cli PRIVATE mesharetPlatform mesharetWarnings)
 
 # ------------------------------------------------------------------------------
@@ -294,7 +294,7 @@ if(UNIX AND NOT APPLE)
     )
 
     set(mesharetGnomeExtUuid "mesharet@kategory.de")
-    set(mesharetGnomeExtSrc "${CMAKE_SOURCE_DIR}/platform/linux/gnomeExtension/${mesharetGnomeExtUuid}")
+    set(mesharetGnomeExtSrc "${CMAKE_SOURCE_DIR}/src/platform/linux/gnomeExtension/${mesharetGnomeExtUuid}")
     set(mesharetGnomeExtDest "${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/${mesharetGnomeExtUuid}")
 
     install(
@@ -314,7 +314,7 @@ if(UNIX AND NOT APPLE)
     )
     install(
         FILES
-            "${CMAKE_SOURCE_DIR}/assets/kategory.svg"
+            "${CMAKE_SOURCE_DIR}/src/assets/kategory.svg"
         DESTINATION "${mesharetGnomeExtDest}/icons"
         COMPONENT mesharetRuntime
     )
@@ -343,35 +343,35 @@ if(UNIX AND NOT APPLE)
     endif()
 
     install(
-        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/de.kategory.Mesharet.desktop"
+        FILES "${CMAKE_SOURCE_DIR}/src/platform/linux/packaging/de.kategory.Mesharet.desktop"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
         COMPONENT mesharetRuntime
     )
     install(
-        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/de.kategory.Mesharet.desktop"
+        FILES "${CMAKE_SOURCE_DIR}/src/platform/linux/packaging/de.kategory.Mesharet.desktop"
         DESTINATION "/etc/xdg/autostart"
         COMPONENT mesharetDebSystem
     )
     install(
-        FILES "${CMAKE_SOURCE_DIR}/assets/kategory.svg"
+        FILES "${CMAKE_SOURCE_DIR}/src/assets/kategory.svg"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
         RENAME "mesharet.svg"
         COMPONENT mesharetRuntime
     )
     install(
-        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/99-mesharet-uinput.rules"
+        FILES "${CMAKE_SOURCE_DIR}/src/platform/linux/packaging/99-mesharet-uinput.rules"
         DESTINATION "lib/udev/rules.d"
         COMPONENT mesharetRuntime
     )
     install(
-        FILES "${CMAKE_SOURCE_DIR}/platform/linux/packaging/mesharet-uinput.conf"
+        FILES "${CMAKE_SOURCE_DIR}/src/platform/linux/packaging/mesharet-uinput.conf"
         DESTINATION "lib/modules-load.d"
         COMPONENT mesharetRuntime
     )
     install(
         PROGRAMS
-            "${CMAKE_SOURCE_DIR}/scripts/setupLinuxPermissions.sh"
-            "${CMAKE_SOURCE_DIR}/scripts/installGnomeExtension.sh"
+            "${CMAKE_SOURCE_DIR}/src/platform/linux/scripts/setupLinuxPermissions.sh"
+            "${CMAKE_SOURCE_DIR}/src/platform/linux/scripts/installGnomeExtension.sh"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/mesharet/scripts"
         COMPONENT mesharetRuntime
     )
@@ -409,15 +409,15 @@ if(WIN32)
     set(CPACK_WIX_EXTENSIONS "WixToolset.Util.wixext")
     set(CPACK_WIX_CUSTOM_XMLNS "util=http://wixtoolset.org/schemas/v4/wxs/util")
     set(CPACK_WIX_UPGRADE_GUID "8E7B4F9A-3C2D-4A1E-9B6F-2D5C8E1A7F30")
-    set(CPACK_WIX_PRODUCT_ICON "${CMAKE_SOURCE_DIR}/assets/favicon.ico")
-    set(CPACK_WIX_PATCH_FILE "${CMAKE_SOURCE_DIR}/platform/windows/packaging/wixPatch.xml")
+    set(CPACK_WIX_PRODUCT_ICON "${CMAKE_SOURCE_DIR}/src/assets/favicon.ico")
+    set(CPACK_WIX_PATCH_FILE "${CMAKE_SOURCE_DIR}/src/platform/windows/packaging/wixPatch.xml")
 elseif(UNIX AND NOT APPLE)
     set(CPACK_GENERATOR "TGZ;DEB")
     set(CPACK_PACKAGE_FILE_NAME "mesharet-${PROJECT_VERSION}-linux-x64")
     set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
 
     configure_file(
-        "${CMAKE_SOURCE_DIR}/platform/linux/packaging/cpackProjectConfig.cmake.in"
+        "${CMAKE_SOURCE_DIR}/src/platform/linux/packaging/cpackProjectConfig.cmake.in"
         "${CMAKE_BINARY_DIR}/generated/cpackProjectConfig.cmake"
         @ONLY
     )
@@ -431,7 +431,7 @@ elseif(UNIX AND NOT APPLE)
 
     set(mesharetDebPostinst "${CMAKE_BINARY_DIR}/generated/deb/postinst")
     configure_file(
-        "${CMAKE_SOURCE_DIR}/platform/linux/packaging/postinst"
+        "${CMAKE_SOURCE_DIR}/src/platform/linux/packaging/postinst"
         "${mesharetDebPostinst}"
         COPYONLY
     )
@@ -468,7 +468,7 @@ if(Python3_FOUND)
         endif()
 
         add_custom_target(packageDist
-            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/packageDist.py"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/packageDist.py"
                 --source-dir "${CMAKE_SOURCE_DIR}"
                 --build-dir "${CMAKE_BINARY_DIR}"
                 --cpack "${mesharetCpackExecutable}"
@@ -481,21 +481,21 @@ if(Python3_FOUND)
     endif()
 
     add_custom_target(releasePatch
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/bumpVersion.py" patch
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" patch
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping patch version, rotating TASKS.md & CHANGELOG.md, tagging, and pushing"
+        COMMENT "Bumping patch version, rotating docs/TASKS.md & CHANGELOG.md, tagging, and pushing"
         USES_TERMINAL
     )
     add_custom_target(releaseMinor
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/bumpVersion.py" minor
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" minor
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping minor version, rotating TASKS.md & CHANGELOG.md, tagging, and pushing"
+        COMMENT "Bumping minor version, rotating docs/TASKS.md & CHANGELOG.md, tagging, and pushing"
         USES_TERMINAL
     )
     add_custom_target(releaseMajor
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/bumpVersion.py" major
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" major
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping major version, rotating TASKS.md & CHANGELOG.md, tagging, and pushing"
+        COMMENT "Bumping major version, rotating docs/TASKS.md & CHANGELOG.md, tagging, and pushing"
         USES_TERMINAL
     )
 

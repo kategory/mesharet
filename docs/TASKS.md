@@ -49,6 +49,7 @@
 ### Features
 
 ## In Progress
+- [ ] Understand and maybe reorganize source tree.
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done

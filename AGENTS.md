@@ -26,7 +26,7 @@ This document defines the binding architectural, stylistic, branding, and workfl
 
 ## 1. Language Policy (GitHub Publication)
 
-* **Repository Language:** All files, file names, code comments, identifiers, commit messages, documentation (`AGENTS.md`, `TASKS.md`, `CHANGELOG.md`, `DECISIONS.md`, `README.md`), and UI/CLI strings must be written in **English**.
+* **Repository Language:** All files, file names, code comments, identifiers, commit messages, documentation (`AGENTS.md`, `CHANGELOG.md`, `README.md`, `docs/TASKS.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`), and UI/CLI strings must be written in **English**.
 * **Agent Communication:** AI agents must always respond in **English** across all threads of this project, even if the user occasionally writes a prompt in German.
 
 ---
@@ -54,10 +54,23 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
 * **Linux:** `$XDG_CONFIG_HOME/mesharet/` (fallback: `~/.config/mesharet/`)
 * **Strict Rule:** Configuration directories may hold **only configuration files** (JSON, INI, etc.). Executable programs, shared libraries, or external SDKs/tools must **never** be placed there (on Windows, binaries/tools belong under `%LOCALAPPDATA%\Programs\<ToolName>`).
 
-### 2.3 Internal Documents (`internal/`) – Strict Delivery Exclusion
+### 2.3 Repository Layout & Definition of `src/`
 
-* The top-level `internal/` directory holds internal-only documents, strategies, analyses, drafts, and notes.
-* **Mandatory Rule:** Files in `internal/` must **never** be included in builds, installers, release packages, or public documentation.
+Everything that is part of the shipped **mesharet** application — regardless of language (C++, JavaScript, CSS, XML, Markdown prompts, icons/fonts, `.rc`/manifests, packaging metadata, or end-user installation scripts) — lives under **`src/`**. Everything outside `src/` is build system, developer/CI tooling, automated tests, or documentation:
+
+* **`src/`** — **All shipped application inputs** (compiled into or packaged with Mesharet):
+  * `src/app/` — Thin executable composition roots (`mainGui.cpp`, `mainCli.cpp`) producing `mesharet` and `mesharet-cli`.
+  * `src/assets/` — Bundled visual & typographic assets (`kategory.svg`, `kategory.png`, `favicon.ico`, future `fonts/*.ttf`).
+  * `src/core/` — Platform-independent C++23 static library (`mesharetCore`).
+  * `src/platform/` — OS/hardware interfaces, factories, and platform adapters (`src/platform/windows/`, `src/platform/linux/` including `gnomeExtension/`, `packaging/`, and end-user `scripts/`, future `src/platform/android/`).
+  * `src/prompts/` — Human-readable Markdown system prompts embedded into `mesharetCore` at build time.
+* **Outside `src/` (never shipped as application source):**
+  * `buildSystem/` — Build, release, packaging, and signing automation (`buildSystem/cmake/` CMake helpers and Python 3 standard-library-only scripts: `bumpVersion.py`, `packageDist.py`, `signWindows.py` — never end-user target-machine scripts).
+  * `docs/` — Public documentation, manuals, and project records (`docs/TASKS.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`, `docs/manual.md`, `docs/linuxSetup.md`, `docs/mainIdeaSpecification.md`).
+  * `tests/` — Automated C++ (`CTest`) and Python (`unittest`) test suites.
+  * `.github/` — CI/CD workflows.
+
+**Placement Rule for New Files:** When adding any new file, place it under `src/` if and only if it is compiled into, embedded in, or packaged/shipped with the application; place build, release, packaging, and signing tooling in `buildSystem/` (with CMake modules under `buildSystem/cmake/`), tests in `tests/`, and documentation/records in `docs/`. Keep only files required by tools, CMake, Git, GitHub, AI agents, or licensing (`CMakeLists.txt`, `CMakePresets.json`, dotfiles, `AGENTS.md`, `GEMINI.md`, `README.md`, `CHANGELOG.md`, `AUTHORS`, `COPYING`, `THIRD_PARTY_LICENSES.md`) in the repository root.
 
 ---
 
@@ -75,7 +88,7 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
   2. Built-in CMake filenames and variables (`CMakeLists.txt`, `CMakePresets.json`, `CMAKE_*`, `WIN32`, `UNIX`).
   3. C++ standard library (`std::*`), Win32 API (`MessageBoxW`, `SetConsoleOutputCP`, `CP_UTF8`), and compiler macros (`_WIN32`, `__linux__`).
   4. Hyphenated executable names (`mesharet-cli`), CLI flags (`--help`, `--version`), and release deliverable filenames.
-  5. Root-level standard documentation and license files (`AGENTS.md`, `TASKS.md`, `CHANGELOG.md`, `DECISIONS.md`, `README.md`, `INSTALL.md`, `COPYING`, `THIRD_PARTY_LICENSES.md`).
+  5. Standard uppercase documentation and license files (`AGENTS.md`, `CHANGELOG.md`, `README.md`, `AUTHORS`, `COPYING`, `THIRD_PARTY_LICENSES.md`, `docs/TASKS.md`, `docs/DECISIONS.md`, `docs/SECURITY.md`).
 
 ---
 
@@ -87,15 +100,15 @@ General user settings for `mesharet` (such as API keys or personal defaults) are
   * **Windows:** MSVC (Visual Studio 2022 17.7+ / Build Tools) with `/utf-8`.
   * **Linux / WSL:** GCC >= 14 (`g++`); Debian 13+ toolchain & WSL2 quick reference (including `zenity` and `at-spi2-core` for clean GTK 4 dialogs) is documented in `docs/linuxSetup.md`.
 * **Layered Architecture & Target Platforms:**
-  * `core/` (`mesharetCore` static library): 100% platform-independent C++23 (`std::expected`, `std::println`) with zero desktop/OS/UI assumptions — designed to be shared directly across **Windows 11**, **Linux Desktop (Wayland/GNOME, extensible to other compositors)**, **Linux CLI / future Bash extension (terminal-only hosts)**, and a **planned Android port (keyboard extension / `InputMethodService` via Android NDK)**. All future architectural decisions in `core/` must preserve Android NDK portability.
-  * `platform/`: OS-specific adapters behind C++23 interfaces (`platform/windows/`, `platform/linux/`, future `platform/android/`).
-    * **Linux Wayland GNOME:** Compositor-independent `evdev` + `/dev/uinput` Stage-1 pass-through proxy, `libcurl` HTTPS client, and `sd-bus` Session D-Bus service (`de.kategory.Mesharet`), paired with a thin GNOME Shell extension (`platform/linux/gnomeExtension/mesharet@kategory.de/`) for the top-bar tray icon, non-focus-stealing Mini-HUD, Wayland clipboard, and focus-change tracking.
-  * `src/`: Two desktop/CLI entry points sharing `mesharetCore`:
+  * `src/core/` (`mesharetCore` static library): 100% platform-independent C++23 (`std::expected`, `std::println`) with zero desktop/OS/UI assumptions — designed to be shared directly across **Windows 11**, **Linux Desktop (Wayland/GNOME, extensible to other compositors)**, **Linux CLI / future Bash extension (terminal-only hosts)**, and a **planned Android port (keyboard extension / `InputMethodService` via Android NDK)**. All future architectural decisions in `src/core/` must preserve Android NDK portability.
+  * `src/platform/`: OS-specific adapters behind C++23 interfaces (`src/platform/windows/`, `src/platform/linux/`, future `src/platform/android/`).
+    * **Linux Wayland GNOME:** Compositor-independent `evdev` + `/dev/uinput` Stage-1 pass-through proxy, `libcurl` HTTPS client, and `sd-bus` Session D-Bus service (`de.kategory.Mesharet`), paired with a thin GNOME Shell extension (`src/platform/linux/gnomeExtension/mesharet@kategory.de/`) for the top-bar tray icon, non-focus-stealing Mini-HUD, Wayland clipboard, and focus-change tracking.
+  * `src/app/`: Two desktop/CLI entry points sharing `mesharetCore` and `mesharetPlatform`:
     * `mesharet` — GUI/background daemon entry point (`/SUBSYSTEM:WINDOWS` on Windows; Wayland/GNOME Session D-Bus daemon with headless `stdout` fallback on Linux).
     * `mesharet-cli` — Console entry point (`/SUBSYSTEM:CONSOLE` on Windows; `stdout` on Linux; foundation for the future Bash/terminal-only extension).
 * **Testing:** **CTest** is the standard test runner (`tests/`). Every core module must be covered by automated unit tests runnable via `ctest --preset <preset>`.
 * **Python Scripting Policy (OS-Independent Tooling):**
-  * Use **Python 3** for OS-independent repository, build-helper, and release scripts (e.g., `scripts/bumpVersion.py`).
+  * Use **Python 3** for OS-independent repository, build-helper, and release scripts (e.g., `buildSystem/bumpVersion.py`).
   * **Standard Library Only:** Python scripts must rely exclusively on the Python standard library — never require external PyPI packages, `requirements.txt`, or `pip install`.
   * **Optional Build Dependency (Intentional):** Python must always be discovered as an optional, `QUIET` component in `CMakeLists.txt` (`find_package(Python3 COMPONENTS Interpreter QUIET)`). Normal compilation and C++ unit tests (`mesharet`, `mesharet-cli`, `testCore`) must succeed even if Python is not installed; only optional helper/release targets (`releasePatch`, `releaseMinor`, `releaseMajor`) and Python script tests are gated on `if(Python3_FOUND)`. Invoke Python with `-B` from CMake so no `__pycache__` is created in the source tree.
 
@@ -107,7 +120,7 @@ Adopted directly from **Sunshine** (Kategory corporate identity):
 
 ### 5.1 Typography (3-Tier Hierarchy)
 
-1. **Default UI Font:** `"Atkinson Hyperlegible"` (bundled under `assets/fonts/*.ttf` once custom GUI windows are implemented; loaded process-privately on Windows without installation or admin privileges via Win32 GDI `AddFontResourceExW` with `FR_PRIVATE = 0x10`).
+1. **Default UI Font:** `"Atkinson Hyperlegible"` (bundled under `src/assets/fonts/*.ttf` once custom GUI windows are implemented; loaded process-privately on Windows without installation or admin privileges via Win32 GDI `AddFontResourceExW` with `FR_PRIVATE = 0x10`).
 2. **Curated Font Selection (Settings):** Live switchable between four curated fonts:
    * `Atkinson Hyperlegible` (Default — maximum legibility & character distinction)
    * `Segoe UI` (Official Windows system font)
@@ -142,17 +155,17 @@ All colors apply identically in Light and Dark mode:
 
 ### 5.3 Kategory Logo & Window Icon
 
-* Logo assets are stored in `assets/` (`kategory.svg`, `kategory.png`, `favicon.ico`).
+* Logo assets are stored in `src/assets/` (`kategory.svg`, `kategory.png`, `favicon.ico`).
 * In GUI windows, the Kategory logo is displayed in the top-right corner (scaling proportionally with UI scaling) and used in the top-left corner as the window icon (favicon).
 
 ---
 
 ## 6. Project Management, Versioning & Release Workflow
 
-### 6.1 `TASKS.md` (Task Management)
+### 6.1 `docs/TASKS.md` (Task Management)
 
-* Read `TASKS.md` to understand open and in-progress tasks.
-* **Strict Rule:** AI agents must **NEVER** check off (`- [x]`) tasks in `TASKS.md` on their own. Checking off checkboxes is reserved exclusively for the developer after manual verification.
+* Read `docs/TASKS.md` to understand open and in-progress tasks.
+* **Strict Rule:** AI agents must **NEVER** check off (`- [x]`) tasks in `docs/TASKS.md` on their own. Checking off checkboxes is reserved exclusively for the developer after manual verification.
 * On each release, the `## Done` section is rotated into `## [vX.Y.Z] - YYYY-MM-DD` (removing empty template subsections) and a fresh `## Done` section is created above it.
 
 ### 6.2 `CHANGELOG.md` (Change Documentation)
@@ -160,14 +173,14 @@ All colors apply identically in Light and Dark mode:
 * Maintained actively by AI agents. Record every implemented feature, fix, or structural change immediately under `## [Unreleased]` following [Keep a Changelog](https://keepachangelog.com/) categories (*Added*, *Changed*, *Fixed*).
 * On each release, `## [Unreleased]` is rotated into `## [vX.Y.Z] - YYYY-MM-DD` with a fresh `## [Unreleased]` header above it.
 
-### 6.3 `DECISIONS.md` (Architecture Decision Records)
+### 6.3 `docs/DECISIONS.md` (Architecture Decision Records)
 
-* Document significant architectural and design decisions in `DECISIONS.md`, including evaluated alternatives and trade-offs, so reasoning remains traceable across sessions and machines.
+* Document significant architectural and design decisions in `docs/DECISIONS.md`, including evaluated alternatives and trade-offs, so reasoning remains traceable across sessions and machines.
 
 ### 6.4 Versioning & Delivery Concept
 
 * **Single Source of Truth:** The semantic version (`X.Y.Z`) is defined in `CMakeLists.txt` via `project(mesharet VERSION X.Y.Z LANGUAGES CXX)`. CMake generates a `versionInfo.hpp` header in the external build directory containing the version, Git commit hash, and build timestamp.
-* **Git Tags:** Releases synchronize `CMakeLists.txt`, `CHANGELOG.md`, and `TASKS.md`, followed by a release commit (`Release vX.Y.Z`) and an annotated Git tag (`vX.Y.Z`).
+* **Git Tags:** Releases synchronize `CMakeLists.txt`, `CHANGELOG.md`, and `docs/TASKS.md`, followed by a release commit (`Release vX.Y.Z`) and an annotated Git tag (`vX.Y.Z`).
 * **Delivery Target Concept (adapted from Sunshine; concrete C++/CMake packaging TBD):**
   * Deliverables are written to `dist/` (`<KATEGORY_TEMPORARY>/mesharet/dist` when `KATEGORY_TEMPORARY` is set) following the two-file naming convention `<YYYY-MM-DDTHH.MM.SS> v<version> mesharet[-<customer>]-install.exe` and companion `<...>-install.pdf`.
   * **Mandatory License Bundling:** Every binary release package or installer must bundle both `COPYING` and `THIRD_PARTY_LICENSES.md`.
