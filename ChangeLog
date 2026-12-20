@@ -1,3 +1,28 @@
+2026-12-20  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	Release v0.3.2.
+
+2026-12-20  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* CHANGELOG.md, NEWS, buildSystem/packageDist.py,
+	tests/testPackaging.py: Put commit hash and/or "changed" in dist file
+	name if source changed after release
+	* .editorconfig, .github/workflows/release.yml, AGENTS.md,
+	CHANGELOG.md, CMakeLists.txt, ChangeLog, INSTALL, NEWS, README.md,
+	buildSystem/*, docs/*, tests/testBumpVersion.py: Use GNU standard
+	files as far as possible (2)
+	* docs/TODO.md: Use GNU standard files as far as possible
+	* all files: Switch to Copyright (C) YYYY Name format for the
+	copyright
+	* AGENTS.md, CHANGELOG.md, CMakeLists.txt, README.md, buildSystem/*,
+	docs/*, src/*, tests/*: Reorganize source tree (part 2)
+	* all files: Reorganize source tree
+
+2026-12-18  Jörg Kunze  <joerg.kunze@kategory.de>
+
+	* .github/dependabot.yml: First depenabot.yml
+	* AUTHORS, SECURITY.md, TASKS.md: SECURITY.md and AUTHORS added
+
 2026-12-18  Jörg Kunze  <joerg.kunze@kategory.de>
 
 	Release v0.3.1.

@@ -52,6 +52,12 @@
 - [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done
+
+### Issues
+
+### Features
+
+## [v0.3.2] - 2026-12-20
 - [x] Provide standard GNU files:
     - [x] COPYING
     - [x] README
@@ -66,10 +72,6 @@
 - [x] Should we enable a GitHub Security Policy and publish Security Advisories on GitHub?
 - [x] Review missing items in the GitHub Community Standards (e.g., Code of Conduct, Pull Request template)
 - [x] Should we enable the GitHub Dependency Graph?
-
-### Issues
-
-### Features
 
 ## [v0.3.1] - 2026-12-18
 - [x] Prompt API key if not yet provided
