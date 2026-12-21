@@ -62,13 +62,11 @@ constexpr int hotkeyToggleListeningId = 1;
 
 constexpr UINT wmTrayCallback = WM_APP + 1;
 constexpr UINT wmControlKeyAction = WM_APP + 2;
-constexpr UINT wmHudSelectMode = WM_APP + 3;
-constexpr UINT wmHudStopListening = WM_APP + 4;
+constexpr UINT wmUiAction = WM_APP + 3;
 constexpr UINT wmSpeechDetected = WM_APP + 5;
 constexpr UINT wmSameWindowClick = WM_APP + 6;
 constexpr UINT wmWindowSwitchDetected = WM_APP + 7;
 constexpr UINT wmPipelineResult = WM_APP + 8;
-constexpr UINT wmHudShowAbout = WM_APP + 9;
 constexpr UINT wmStartupConfigCheck = WM_APP + 10;
 
 constexpr UINT_PTR timerPasteRemainderId = 1;
@@ -84,15 +82,7 @@ constexpr UINT restoreClipboardDelayMs = 300;
 constexpr UINT hideAlertHudDelayMs = 2500;
 constexpr std::uint64_t trayDebounceAfterAutoExitMs = 350;
 
-constexpr UINT menuToggleListeningId = 1001;
-constexpr UINT menuModeVerbatimId = 1002;
-constexpr UINT menuModeCopyEditId = 1003;
-constexpr UINT menuModeEditorialId = 1004;
-constexpr UINT menuModeCommandLineId = 1005;
-constexpr UINT menuExitId = 1006;
-constexpr UINT menuAboutId = 1007;
-constexpr UINT menuConfigId = 1008;
-constexpr UINT menuAutostartId = 1009;
+constexpr UINT menuActionBaseId = 1001;
 
 constexpr int configEditApiKeyId = 2001;
 constexpr int configCheckShowKeyId = 2002;
@@ -416,22 +406,12 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
         ownsTrayIcon = false;
     }
 
-    const auto hudResult = miniHud.create(
-        [this](core::DictationMode mode) {
-            if (messageWindow != nullptr) {
-                PostMessageW(messageWindow, wmHudSelectMode, static_cast<WPARAM>(mode), 0);
-            }
-        },
-        [this]() {
-            if (messageWindow != nullptr) {
-                PostMessageW(messageWindow, wmHudStopListening, 0, 0);
-            }
-        },
-        [this]() {
-            if (messageWindow != nullptr) {
-                PostMessageW(messageWindow, wmHudShowAbout, 0, 0);
-            }
-        });
+    const auto hudResult = miniHud.create([this](std::string actionId) {
+        pendingUiActions.push_back(std::move(actionId));
+        if (messageWindow != nullptr) {
+            PostMessageW(messageWindow, wmUiAction, 0, 0);
+        }
+    });
     if (!hudResult) {
         cleanup();
         return std::unexpected(hudResult.error());
@@ -590,34 +570,29 @@ void WindowsDesktopApp::showTrayContextMenu() {
         return;
     }
 
-    const bool isListening = (controller.currentStage() == core::Stage::listening);
-    AppendMenuW(menu, MF_STRING, menuToggleListeningId,
-                isListening ? L"Stop Listening (Esc / Ctrl+Shift+H)"
-                            : L"Start Listening (Ctrl+Shift+H)");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    const core::TrayMenuSpec menuSpec = core::buildTrayMenuSpec(
+        controller.currentStage(), controller.currentMode(), isAutostartEnabled());
+    activeTrayMenuActions.clear();
+    activeTrayMenuActions.reserve(menuSpec.items.size());
 
-    const bool isVerbatimMode = (controller.currentMode() == core::DictationMode::verbatim);
-    const bool isCopyEditMode = (controller.currentMode() == core::DictationMode::copyEdit);
-    const bool isEditorialMode = (controller.currentMode() == core::DictationMode::editorial);
-    const bool isCliMode = (controller.currentMode() == core::DictationMode::commandLine);
-    AppendMenuW(menu, MF_STRING | (isVerbatimMode ? MF_CHECKED : MF_UNCHECKED), menuModeVerbatimId,
-                L"Mode: Verbatim (V) - Voxtral STT only");
-    AppendMenuW(menu, MF_STRING | (isCopyEditMode ? MF_CHECKED : MF_UNCHECKED), menuModeCopyEditId,
-                L"Mode: Copy Edit (C) - Grammar & cleanup");
-    AppendMenuW(menu, MF_STRING | (isEditorialMode ? MF_CHECKED : MF_UNCHECKED),
-                menuModeEditorialId, L"Mode: Editorial (E) - Rewrite & fact-check");
-    AppendMenuW(menu, MF_STRING | (isCliMode ? MF_CHECKED : MF_UNCHECKED), menuModeCommandLineId,
-                L"Mode: Command Line (T) - Linux Bash (Enter held)");
+    for (const auto& item : menuSpec.items) {
+        if (item.kind == core::TrayMenuItemKind::separator) {
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+            continue;
+        }
+        const UINT cmdId = menuActionBaseId + static_cast<UINT>(activeTrayMenuActions.size());
+        activeTrayMenuActions.push_back(item.actionId);
 
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    const bool autostartEnabled = isAutostartEnabled();
-    AppendMenuW(menu, MF_STRING | (autostartEnabled ? MF_CHECKED : MF_UNCHECKED), menuAutostartId,
-                L"Start with system");
-    AppendMenuW(menu, MF_STRING, menuConfigId, L"Configuration...");
-    const std::wstring aboutMenuLabel =
-        utf8ToWide(std::format("About {}...", core::licenseInfo::applicationDisplayName));
-    AppendMenuW(menu, MF_STRING, menuAboutId, aboutMenuLabel.c_str());
-    AppendMenuW(menu, MF_STRING, menuExitId, L"Exit mesharet");
+        UINT flags = MF_STRING;
+        if (item.checked) {
+            flags |= MF_CHECKED;
+        }
+        if (!item.enabled) {
+            flags |= MF_GRAYED;
+        }
+        const std::wstring wideLabel = utf8ToWide(item.label);
+        AppendMenuW(menu, flags, cmdId, wideLabel.c_str());
+    }
 
     POINT cursorPos{};
     GetCursorPos(&cursorPos);
@@ -629,6 +604,67 @@ void WindowsDesktopApp::showTrayContextMenu() {
 
     if (controller.currentStage() == core::Stage::listening && keyboardHook == nullptr) {
         (void)installStage1Hooks();
+    }
+}
+
+void WindowsDesktopApp::handleUiAction(std::string_view actionId) {
+    const auto parsed = core::parseUiAction(actionId);
+    if (!parsed) {
+        return;
+    }
+
+    switch (parsed->kind) {
+        case core::UiActionKind::toggleListening:
+            handleToggleListeningRequest();
+            return;
+        case core::UiActionKind::stopListening:
+            applyAction(controller.exitListening());
+            return;
+        case core::UiActionKind::cycleMode:
+            applyAction(controller.cycleMode());
+            return;
+        case core::UiActionKind::selectMode:
+            if (parsed->mode.has_value()) {
+                applyAction(controller.setMode(*parsed->mode));
+            }
+            return;
+        case core::UiActionKind::toggleAutostart: {
+            const bool targetState = !isAutostartEnabled();
+            if (const auto result = setAutostartEnabled(targetState); !result) {
+                const std::wstring wideErr = utf8ToWide(result.error());
+                MessageBoxW(nullptr, wideErr.c_str(), L"Mesharet - Autostart Error",
+                            MB_OK | MB_ICONERROR);
+            }
+            return;
+        }
+        case core::UiActionKind::openConfig:
+            (void)showConfigDialog();
+            return;
+        case core::UiActionKind::showAbout:
+            showAboutDialog();
+            return;
+        case core::UiActionKind::quit:
+            PostQuitMessage(0);
+            return;
+    }
+}
+
+void WindowsDesktopApp::drainPendingUiActions() {
+    while (!pendingUiActions.empty()) {
+        std::string actionId = std::move(pendingUiActions.front());
+        pendingUiActions.pop_front();
+        handleUiAction(actionId);
+    }
+}
+
+void WindowsDesktopApp::updateHud(bool showWindow, core::HudVisualState state,
+                                  std::string_view statusText) {
+    core::HudSnapshot snapshot =
+        core::buildHudSnapshot(state, controller.currentMode(), statusText, true);
+    if (showWindow) {
+        miniHud.show(std::move(snapshot));
+    } else {
+        miniHud.update(std::move(snapshot));
     }
 }
 
@@ -1009,7 +1045,7 @@ void WindowsDesktopApp::enqueueAudioPipelineJob(bool appendTrailingSpace,
 
     std::string clientError;
     if (!ensureMistralClientReady(clientError)) {
-        miniHud.update(currentHudVisualState(), controller.currentMode(), clientError);
+        updateHud(false, currentHudVisualState(), clientError);
         return;
     }
 
@@ -1041,8 +1077,6 @@ void WindowsDesktopApp::handlePipelineResults() {
         ready.swap(completedResults);
     }
 
-    const core::DictationMode activeMode = controller.currentMode();
-
     for (auto& item : ready) {
         const std::size_t previousCount =
             inFlightPipelineJobs.fetch_sub(1, std::memory_order_acq_rel);
@@ -1053,9 +1087,9 @@ void WindowsDesktopApp::handlePipelineResults() {
         if (!item.result) {
             const std::string errorStatus = "AI error: " + item.result.error();
             if (controller.currentStage() == core::Stage::listening) {
-                miniHud.update(currentHudVisualState(), activeMode, errorStatus);
+                updateHud(false, currentHudVisualState(), errorStatus);
             } else {
-                miniHud.show(HudVisualState::clipboardAlert, activeMode, errorStatus);
+                updateHud(true, core::HudVisualState::clipboardAlert, errorStatus);
                 if (messageWindow != nullptr) {
                     SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
                 }
@@ -1067,8 +1101,7 @@ void WindowsDesktopApp::handlePipelineResults() {
         std::string finalText = item.result->finalText;
         if (finalText.empty()) {
             if (controller.currentStage() == core::Stage::listening) {
-                miniHud.update(currentHudVisualState(), activeMode,
-                               "No speech recognized (listening)");
+                updateHud(false, currentHudVisualState(), "No speech recognized (listening)");
             }
             updateTrayTooltip();
             continue;
@@ -1091,9 +1124,9 @@ void WindowsDesktopApp::handlePipelineResults() {
                               std::to_string(item.result->transcriptionMs) + " ms)")
                            : copyResult.error();
             if (controller.currentStage() == core::Stage::listening) {
-                miniHud.update(currentHudVisualState(), activeMode, status);
+                updateHud(false, currentHudVisualState(), status);
             } else {
-                miniHud.show(HudVisualState::clipboardAlert, activeMode, status);
+                updateHud(true, core::HudVisualState::clipboardAlert, status);
                 if (messageWindow != nullptr) {
                     SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
                 }
@@ -1106,7 +1139,7 @@ void WindowsDesktopApp::handlePipelineResults() {
             finalText.push_back(' ');
         }
         enqueueInjection(std::move(finalText), item.followUpKey);
-        miniHud.update(currentHudVisualState(), activeMode, formatTimingSummary(*item.result));
+        updateHud(false, currentHudVisualState(), formatTimingSummary(*item.result));
         updateTrayTooltip();
     }
 }
@@ -1160,14 +1193,14 @@ bool WindowsDesktopApp::isPipelineBusy() const noexcept {
            inFlightPipelineJobs.load(std::memory_order_acquire) > 0;
 }
 
-HudVisualState WindowsDesktopApp::currentHudVisualState() const noexcept {
+core::HudVisualState WindowsDesktopApp::currentHudVisualState() const noexcept {
     if (controller.hasSpeech()) {
-        return HudVisualState::speechReady;
+        return core::HudVisualState::speechReady;
     }
     if (inFlightPipelineJobs.load(std::memory_order_acquire) > 0) {
-        return HudVisualState::processing;
+        return core::HudVisualState::processing;
     }
-    return HudVisualState::listeningFree;
+    return core::HudVisualState::listeningFree;
 }
 
 void WindowsDesktopApp::rescueQueuedInjectionsToClipboard() {
@@ -1217,7 +1250,6 @@ void WindowsDesktopApp::applyAction(const core::InteractionAction& action) {
         enqueueInjection({}, action.followUpKey);
     }
 
-    const core::DictationMode activeMode = controller.currentMode();
     if (action.nextStage == core::Stage::listening) {
         if (keyboardHook == nullptr) {
             std::string initError;
@@ -1261,14 +1293,14 @@ void WindowsDesktopApp::applyAction(const core::InteractionAction& action) {
         }
 
         if (action.hudVisible) {
-            miniHud.show(currentHudVisualState(), activeMode, action.statusMessage);
+            updateHud(true, currentHudVisualState(), action.statusMessage);
         }
     } else {
         uninstallStage1Hooks();
         stopLiveAudioCapture();
         targetWindowRoot = nullptr;
         if (action.hudVisible && action.hudTemporaryAlert) {
-            miniHud.show(HudVisualState::clipboardAlert, activeMode, action.statusMessage);
+            updateHud(true, core::HudVisualState::clipboardAlert, action.statusMessage);
             if (messageWindow != nullptr) {
                 SetTimer(messageWindow, timerHideAlertHudId, hideAlertHudDelayMs, nullptr);
             }
@@ -1304,8 +1336,7 @@ void WindowsDesktopApp::startNextInjection() {
         KillTimer(messageWindow, timerRestoreClipboardId);
         const auto firstCharResult = textInjector.sendFirstCharacter(current.fullText);
         if (!firstCharResult) {
-            miniHud.update(currentHudVisualState(), controller.currentMode(),
-                           firstCharResult.error());
+            updateHud(false, currentHudVisualState(), firstCharResult.error());
             injectionQueue.pop_front();
             if (!injectionQueue.empty()) {
                 SetTimer(messageWindow, timerNextInjectionId, nextInjectionDelayMs, nullptr);
@@ -1332,7 +1363,7 @@ void WindowsDesktopApp::startNextInjection() {
     if (followUpKey != core::FollowUpKey::none) {
         const auto keyResult = textInjector.sendFollowUpKey(followUpKey);
         if (!keyResult) {
-            miniHud.update(currentHudVisualState(), controller.currentMode(), keyResult.error());
+            updateHud(false, currentHudVisualState(), keyResult.error());
         }
     }
 
@@ -1360,7 +1391,7 @@ void WindowsDesktopApp::handlePasteRemainderTimer() {
         const auto pasteResult = textInjector.beginPasteText(messageWindow, current.remainingText);
         current.remainingText.clear();
         if (!pasteResult) {
-            miniHud.update(currentHudVisualState(), controller.currentMode(), pasteResult.error());
+            updateHud(false, currentHudVisualState(), pasteResult.error());
             injectionQueue.pop_front();
             if (!injectionQueue.empty()) {
                 SetTimer(messageWindow, timerNextInjectionId, nextInjectionDelayMs, nullptr);
@@ -1388,8 +1419,7 @@ void WindowsDesktopApp::handleFollowUpTimer() {
         if (followUpKey != core::FollowUpKey::none) {
             const auto keyResult = textInjector.sendFollowUpKey(followUpKey);
             if (!keyResult) {
-                miniHud.update(currentHudVisualState(), controller.currentMode(),
-                               keyResult.error());
+                updateHud(false, currentHudVisualState(), keyResult.error());
             }
         }
     }
@@ -1520,15 +1550,8 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                 self->applyAction(self->controller.handleWindowSwitch(self->isPipelineBusy()));
             }
             return 0;
-        case wmHudSelectMode:
-            self->applyAction(
-                self->controller.setMode(static_cast<core::DictationMode>(wParam)));
-            return 0;
-        case wmHudStopListening:
-            self->applyAction(self->controller.exitListening());
-            return 0;
-        case wmHudShowAbout:
-            self->showAboutDialog();
+        case wmUiAction:
+            self->drainPendingUiActions();
             return 0;
         case wmStartupConfigCheck:
             if (core::shouldPromptForConfiguration(core::ConfigPromptTrigger::startup,
@@ -1536,44 +1559,17 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
                 (void)self->showConfigDialog(ConfigPromptMode::startupPrompt);
             }
             return 0;
-        case WM_COMMAND:
-            switch (LOWORD(wParam)) {
-                case menuToggleListeningId:
-                    self->handleToggleListeningRequest();
-                    return 0;
-                case menuModeVerbatimId:
-                    self->applyAction(self->controller.setMode(core::DictationMode::verbatim));
-                    return 0;
-                case menuModeCopyEditId:
-                    self->applyAction(self->controller.setMode(core::DictationMode::copyEdit));
-                    return 0;
-                case menuModeEditorialId:
-                    self->applyAction(self->controller.setMode(core::DictationMode::editorial));
-                    return 0;
-                case menuModeCommandLineId:
-                    self->applyAction(self->controller.setMode(core::DictationMode::commandLine));
-                    return 0;
-                case menuAutostartId: {
-                    const bool targetState = !isAutostartEnabled();
-                    if (const auto result = setAutostartEnabled(targetState); !result) {
-                        const std::wstring wideErr = utf8ToWide(result.error());
-                        MessageBoxW(nullptr, wideErr.c_str(), L"Mesharet - Autostart Error",
-                                    MB_OK | MB_ICONERROR);
-                    }
-                    return 0;
+        case WM_COMMAND: {
+            const UINT cmdId = LOWORD(wParam);
+            if (cmdId >= menuActionBaseId) {
+                const std::size_t index = static_cast<std::size_t>(cmdId - menuActionBaseId);
+                if (index < self->activeTrayMenuActions.size()) {
+                    const std::string actionId = self->activeTrayMenuActions[index];
+                    self->handleUiAction(actionId);
                 }
-                case menuConfigId:
-                    self->showConfigDialog();
-                    return 0;
-                case menuAboutId:
-                    self->showAboutDialog();
-                    return 0;
-                case menuExitId:
-                    PostQuitMessage(0);
-                    return 0;
-                default:
-                    return 0;
             }
+            return 0;
+        }
         case WM_CLOSE:
             PostQuitMessage(0);
             return 0;

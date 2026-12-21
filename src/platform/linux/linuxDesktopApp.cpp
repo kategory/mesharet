@@ -104,14 +104,6 @@ constexpr auto hideAlertHudDelay = std::chrono::milliseconds(2500);
     return false;
 }
 
-[[nodiscard]] std::string modeToId(core::DictationMode mode) {
-    return std::string{core::dictationModeId(mode)};
-}
-
-[[nodiscard]] std::optional<core::DictationMode> parseModeId(std::string_view id) {
-    return core::parseDictationModeId(id);
-}
-
 [[nodiscard]] std::string formatTimingSummary(const core::DictationResult& result) {
     if (result.usedRevisionLlm) {
         return "Inserted (STT " + std::to_string(result.transcriptionMs) + " ms, LLM " +
@@ -157,16 +149,10 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
 
     LinuxDbusCallbacks dbusCallbacks{
         .onToggleListening = [this]() { handleToggleListeningRequest(); },
-        .onStopListening = [this]() { applyAction(controller.exitListening()); },
-        .onCycleMode = [this]() { applyAction(controller.cycleMode()); },
-        .onSetMode =
-            [this](std::string_view modeId) {
-                if (const auto parsed = parseModeId(modeId); parsed.has_value()) {
-                    applyAction(controller.setMode(*parsed));
-                }
-            },
-        .onQuit = [this]() { quitRequested = true; },
-        .onGetState = [this]() { return buildHudSnapshot(); },
+        .onInvokeAction = [this](std::string_view actionId) { handleUiAction(actionId); },
+        .onGetUiSnapshotJson = [this]() { return buildUiSnapshotJson(); },
+        .onGetAboutInfoJson =
+            []() { return core::serializeAboutInfoJson(core::buildAboutInfoSpec()); },
         .onGetConfig =
             []() {
                 LinuxConfigSnapshot snapshot;
@@ -190,8 +176,6 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
                 return {};
             },
         .onDeferApiKeyPrompt = []() { return core::saveApiKeyPromptDeferred(true); },
-        .onGetAutostart = []() { return isAutostartEnabled(); },
-        .onSetAutostart = [](bool enabled) { return setAutostartEnabled(enabled); },
         .onShellBridgeAvailabilityChanged =
             [this](bool available) {
                 // When the GNOME Shell extension is connected, Mutter owns Ctrl+Shift+H cleanly
@@ -606,10 +590,10 @@ void LinuxDesktopApp::handlePipelineResults() {
         if (!item.result) {
             hudStatusText = "AI error: " + item.result.error();
             if (controller.currentStage() == core::Stage::listening) {
-                hudVisualState = currentHudVisualStateName();
+                hudVisualState = currentHudVisualState();
                 hudVisible = true;
             } else {
-                hudVisualState = "clipboardAlert";
+                hudVisualState = core::HudVisualState::clipboardAlert;
                 hudVisible = true;
                 hideAlertHudDeadline = Clock::now() + hideAlertHudDelay;
             }
@@ -620,7 +604,7 @@ void LinuxDesktopApp::handlePipelineResults() {
         std::string finalText = item.result->finalText;
         if (finalText.empty()) {
             if (controller.currentStage() == core::Stage::listening) {
-                hudVisualState = currentHudVisualStateName();
+                hudVisualState = currentHudVisualState();
                 hudStatusText = "No speech recognized (listening)";
                 hudVisible = true;
             }
@@ -640,10 +624,10 @@ void LinuxDesktopApp::handlePipelineResults() {
                                           std::to_string(item.result->transcriptionMs) + " ms)")
                                        : copyResult.error();
             if (controller.currentStage() == core::Stage::listening) {
-                hudVisualState = currentHudVisualStateName();
+                hudVisualState = currentHudVisualState();
                 hudVisible = true;
             } else {
-                hudVisualState = "clipboardAlert";
+                hudVisualState = core::HudVisualState::clipboardAlert;
                 hudVisible = true;
                 hideAlertHudDeadline = Clock::now() + hideAlertHudDelay;
             }
@@ -655,7 +639,7 @@ void LinuxDesktopApp::handlePipelineResults() {
             finalText.push_back(' ');
         }
         enqueueInjection(std::move(finalText), item.followUpKey, item.useCtrlShiftV);
-        hudVisualState = currentHudVisualStateName();
+        hudVisualState = currentHudVisualState();
         hudStatusText = formatTimingSummary(*item.result);
         hudVisible = true;
         publishHudState();
@@ -667,31 +651,67 @@ bool LinuxDesktopApp::isPipelineBusy() const noexcept {
            inFlightPipelineJobs.load(std::memory_order_acquire) > 0;
 }
 
-std::string LinuxDesktopApp::currentHudVisualStateName() const {
+core::HudVisualState LinuxDesktopApp::currentHudVisualState() const noexcept {
     if (controller.hasSpeech()) {
-        return "speechReady";
+        return core::HudVisualState::speechReady;
     }
     if (inFlightPipelineJobs.load(std::memory_order_acquire) > 0) {
-        return "processing";
+        return core::HudVisualState::processing;
     }
-    return "listeningFree";
+    return core::HudVisualState::listeningFree;
 }
 
-LinuxHudSnapshot LinuxDesktopApp::buildHudSnapshot() const {
-    return LinuxHudSnapshot{
-        .stage = (controller.currentStage() == core::Stage::listening) ? "listening" : "idle",
-        .hudState = hudVisualState,
-        .modeId = modeToId(controller.currentMode()),
-        .modeBadge = std::string{core::dictationModeShortLabel(controller.currentMode())},
-        .statusText = hudStatusText,
-        .hasSpeech = controller.hasSpeech(),
-        .processing = inFlightPipelineJobs.load(std::memory_order_acquire) > 0,
-        .hudVisible = hudVisible,
-    };
+std::string LinuxDesktopApp::buildUiSnapshotJson() const {
+    const core::DesktopUiSnapshot snapshot = core::buildDesktopUiSnapshot(
+        controller.currentStage(), hudVisualState, controller.currentMode(), hudStatusText,
+        controller.hasSpeech(), inFlightPipelineJobs.load(std::memory_order_acquire) > 0,
+        hudVisible, isAutostartEnabled());
+    return core::serializeDesktopUiSnapshotJson(snapshot);
 }
 
 void LinuxDesktopApp::publishHudState() {
-    dbusBridge.emitStateChanged(buildHudSnapshot());
+    dbusBridge.emitUiSnapshotChanged(buildUiSnapshotJson());
+}
+
+void LinuxDesktopApp::handleUiAction(std::string_view actionId) {
+    const auto parsed = core::parseUiAction(actionId);
+    if (!parsed) {
+        return;
+    }
+
+    switch (parsed->kind) {
+        case core::UiActionKind::toggleListening:
+            handleToggleListeningRequest();
+            return;
+        case core::UiActionKind::stopListening:
+            applyAction(controller.exitListening());
+            return;
+        case core::UiActionKind::cycleMode:
+            applyAction(controller.cycleMode());
+            return;
+        case core::UiActionKind::selectMode:
+            if (parsed->mode.has_value()) {
+                applyAction(controller.setMode(*parsed->mode));
+            }
+            return;
+        case core::UiActionKind::toggleAutostart: {
+            const bool targetState = !isAutostartEnabled();
+            if (const auto result = setAutostartEnabled(targetState); !result) {
+                showUserError("mesharet", result.error());
+            }
+            publishHudState();
+            return;
+        }
+        case core::UiActionKind::openConfig:
+            dbusBridge.emitConfigPromptRequested("manual");
+            return;
+        case core::UiActionKind::showAbout:
+            dbusBridge.emitAboutRequested();
+            return;
+        case core::UiActionKind::quit:
+            quitRequested = true;
+            return;
+    }
 }
 
 void LinuxDesktopApp::showUserError(std::string_view title, std::string_view message) {
@@ -837,7 +857,7 @@ void LinuxDesktopApp::applyAction(const core::InteractionAction& action) {
             }
         }
 
-        hudVisualState = currentHudVisualStateName();
+        hudVisualState = currentHudVisualState();
         hudStatusText = action.statusMessage;
         hudVisible = action.hudVisible;
     } else {
@@ -845,12 +865,12 @@ void LinuxDesktopApp::applyAction(const core::InteractionAction& action) {
         stopLiveAudioCapture();
         targetWindowId = 0;
         if (action.hudVisible && action.hudTemporaryAlert) {
-            hudVisualState = "clipboardAlert";
+            hudVisualState = core::HudVisualState::clipboardAlert;
             hudStatusText = action.statusMessage;
             hudVisible = true;
             hideAlertHudDeadline = Clock::now() + hideAlertHudDelay;
         } else {
-            hudVisualState = "listeningFree";
+            hudVisualState = core::HudVisualState::listeningFree;
             hudStatusText = "Idle";
             hudVisible = false;
         }
@@ -1032,7 +1052,7 @@ void LinuxDesktopApp::handleHideAlertHudTimer() {
     hideAlertHudDeadline.reset();
     if (controller.currentStage() == core::Stage::idle) {
         hudVisible = false;
-        hudVisualState = "listeningFree";
+        hudVisualState = core::HudVisualState::listeningFree;
         hudStatusText = "Idle";
         publishHudState();
     }

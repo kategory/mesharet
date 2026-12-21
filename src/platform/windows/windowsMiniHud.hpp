@@ -18,26 +18,17 @@
 
 #pragma once
 
-#include "core/interactionModel.hpp"
+#include "core/uiSpec.hpp"
 
-#include <array>
-#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
 #include <string>
-#include <string_view>
+#include <vector>
 
 struct HWND__;
 
 namespace mesharet::platform {
-
-enum class HudVisualState : std::uint8_t {
-    speechReady,
-    listeningFree,
-    processing,
-    clipboardAlert,
-};
 
 class WindowsMiniHud {
 public:
@@ -50,12 +41,11 @@ public:
     WindowsMiniHud& operator=(WindowsMiniHud&&) = delete;
 
     [[nodiscard]] std::expected<void, std::string>
-    create(std::function<void(core::DictationMode)> onSelectModeCallback,
-           std::function<void()> onStopCallback, std::function<void()> onShowAboutCallback = {});
+    create(std::function<void(std::string)> onActionCallback);
     void destroy();
 
-    void show(HudVisualState state, core::DictationMode activeMode, std::string_view statusText);
-    void update(HudVisualState state, core::DictationMode activeMode, std::string_view statusText);
+    void show(core::HudSnapshot snapshot);
+    void update(core::HudSnapshot snapshot);
     void hide();
 
     [[nodiscard]] HWND__* handle() const noexcept;
@@ -69,30 +59,22 @@ private:
         long bottom{0};
     };
 
-    struct ModeButton {
-        core::DictationMode mode{core::DictationMode::copyEdit};
+    struct RenderedPill {
+        std::string id;
+        std::string actionId;
+        std::string tooltip;
         HitRect rect{};
+        bool clickable{false};
     };
 
     HWND__* windowHandle{nullptr};
     HWND__* tooltipHandle{nullptr};
-    HudVisualState visualState{HudVisualState::listeningFree};
-    core::DictationMode currentMode{core::DictationMode::copyEdit};
-    std::wstring statusLineText{L"Listening"};
-    std::function<void(core::DictationMode)> onSelectMode;
-    std::function<void()> onStop;
-    std::function<void()> onShowAbout;
+    core::HudSnapshot currentSnapshot{};
+    std::function<void(std::string)> onAction;
+    std::vector<RenderedPill> renderedPills;
+    std::vector<std::string> registeredTooltipTexts;
 
-    std::array<ModeButton, 4> modeButtons{{
-        ModeButton{.mode = core::DictationMode::verbatim},
-        ModeButton{.mode = core::DictationMode::copyEdit},
-        ModeButton{.mode = core::DictationMode::editorial},
-        ModeButton{.mode = core::DictationMode::commandLine},
-    }};
-    HitRect aboutButtonRect{};
-    HitRect stopButtonRect{};
-
-    std::optional<core::DictationMode> hoveredMode;
+    std::optional<std::string> hoveredPillId;
     bool mouseTracking{false};
 
     bool hasCustomPosition{false};
@@ -104,8 +86,8 @@ private:
     long dragStartWindowLeft{0};
     long dragStartWindowTop{0};
 
-    void initializeTooltips();
-    void updateTooltipRects();
+    void initializeTooltipWindow();
+    void syncTooltips();
     void positionOnForegroundMonitor();
     void paint();
     void handleLeftButtonDown(int x, int y);
@@ -113,7 +95,7 @@ private:
     void handleMouseLeave();
     void handleLeftButtonUp(int x, int y);
     void cancelDrag();
-    [[nodiscard]] std::optional<core::DictationMode> hitTestModeButton(int x, int y) const noexcept;
+    [[nodiscard]] const RenderedPill* hitTestClickablePill(int x, int y) const noexcept;
     [[nodiscard]] bool isOverClickablePill(int x, int y) const noexcept;
 
     static long long __stdcall windowProc(HWND__* hwnd, unsigned int message,

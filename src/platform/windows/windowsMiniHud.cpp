@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 namespace mesharet::platform {
 
@@ -47,8 +48,8 @@ constexpr wchar_t hudWindowClassName[] = L"KategoryMesharetMiniHud";
 
 // Kategory CI color palette (AGENTS.md Section 5.2)
 constexpr COLORREF colorDarkGray = RGB(87, 86, 86);        // #575656
-constexpr COLORREF colorInactiveMode = RGB(118, 117, 117); // subtle inactive mode pill
-constexpr COLORREF colorHoverMode = RGB(140, 139, 139);    // hovered inactive mode pill
+constexpr COLORREF colorInactivePill = RGB(118, 117, 117); // subtle neutral pill
+constexpr COLORREF colorHoverPill = RGB(140, 139, 139);    // hovered neutral pill
 constexpr COLORREF colorGray80 = RGB(221, 221, 221);       // #DDDDDD
 constexpr COLORREF colorGray60 = RGB(188, 187, 187);       // #BCBBBB
 constexpr COLORREF colorGray40 = RGB(154, 153, 153);       // #9A9999
@@ -56,16 +57,19 @@ constexpr COLORREF colorRed = RGB(227, 6, 19);             // #E30613
 constexpr COLORREF colorGreen = RGB(0, 234, 0);            // #00EA00
 constexpr COLORREF colorOrange = RGB(255, 126, 0);         // #FF7E00
 constexpr COLORREF colorDarkBlue = RGB(25, 118, 225);      // #1976E1
+constexpr COLORREF colorDarkBlueHover = RGB(21, 101, 192); // #1565C0
 constexpr COLORREF colorWhite = RGB(255, 255, 255);        // #FFFFFF
 constexpr COLORREF colorBlack = RGB(0, 0, 0);              // #000000
 
 constexpr int baseHudWidth = 540;
 constexpr int baseHudHeight = 70;
 constexpr int baseBottomMargin = 28;
+constexpr UINT_PTR tooltipBaseId = 1;
 
-constexpr UINT_PTR tooltipBaseModeId = 1;
-constexpr UINT_PTR tooltipAboutId = 5;
-constexpr UINT_PTR tooltipStopId = 6;
+struct PillColors {
+    COLORREF background{colorInactivePill};
+    COLORREF foreground{colorGray80};
+};
 
 [[nodiscard]] std::wstring utf8ToWide(std::string_view input) {
     if (input.empty()) {
@@ -95,6 +99,84 @@ constexpr UINT_PTR tooltipStopId = 6;
     return x >= left && x < right && y >= top && y < bottom;
 }
 
+[[nodiscard]] COLORREF resolveIndicatorColor(core::UiTone tone) noexcept {
+    switch (tone) {
+        case core::UiTone::positive:
+            return colorGreen;
+        case core::UiTone::urgent:
+            return colorRed;
+        case core::UiTone::attention:
+            return colorOrange;
+        case core::UiTone::processing:
+        case core::UiTone::active:
+            return colorDarkBlue;
+        case core::UiTone::stop:
+            return colorGray60;
+        case core::UiTone::muted:
+        case core::UiTone::neutral:
+            return colorGray40;
+    }
+    return colorGray40;
+}
+
+[[nodiscard]] PillColors resolvePillColors(core::UiTone tone, bool hovered) noexcept {
+    switch (tone) {
+        case core::UiTone::active:
+            return PillColors{
+                .background = hovered ? colorDarkBlueHover : colorDarkBlue,
+                .foreground = colorWhite,
+            };
+        case core::UiTone::processing:
+            return PillColors{
+                .background = colorDarkBlue,
+                .foreground = colorWhite,
+            };
+        case core::UiTone::attention:
+            return PillColors{
+                .background = colorOrange,
+                .foreground = colorBlack,
+            };
+        case core::UiTone::urgent:
+            return PillColors{
+                .background = colorRed,
+                .foreground = colorWhite,
+            };
+        case core::UiTone::positive:
+            return PillColors{
+                .background = colorGreen,
+                .foreground = colorBlack,
+            };
+        case core::UiTone::stop:
+            return PillColors{
+                .background = hovered ? colorGray40 : colorGray60,
+                .foreground = colorBlack,
+            };
+        case core::UiTone::muted:
+            return PillColors{
+                .background = hovered ? colorDarkBlue : colorGray40,
+                .foreground = colorWhite,
+            };
+        case core::UiTone::neutral:
+            return PillColors{
+                .background = hovered ? colorHoverPill : colorInactivePill,
+                .foreground = hovered ? colorWhite : colorGray80,
+            };
+    }
+    return {};
+}
+
+[[nodiscard]] int resolvePillLogicalWidth(core::UiSizeHint sizeHint) noexcept {
+    switch (sizeHint) {
+        case core::UiSizeHint::compact:
+            return 26;
+        case core::UiSizeHint::standard:
+            return 42;
+        case core::UiSizeHint::wide:
+            return 68;
+    }
+    return 42;
+}
+
 void drawRoundedPill(HDC dc, const RECT& rect, int radius, COLORREF fillColor) {
     HBRUSH brush = CreateSolidBrush(fillColor);
     HPEN pen = CreatePen(PS_SOLID, 1, fillColor);
@@ -114,12 +196,8 @@ WindowsMiniHud::~WindowsMiniHud() {
 }
 
 std::expected<void, std::string>
-WindowsMiniHud::create(std::function<void(core::DictationMode)> onSelectModeCallback,
-                       std::function<void()> onStopCallback,
-                       std::function<void()> onShowAboutCallback) {
-    onSelectMode = std::move(onSelectModeCallback);
-    onStop = std::move(onStopCallback);
-    onShowAbout = std::move(onShowAboutCallback);
+WindowsMiniHud::create(std::function<void(std::string)> onActionCallback) {
+    onAction = std::move(onActionCallback);
 
     HINSTANCE instance = GetModuleHandleW(nullptr);
 
@@ -149,11 +227,11 @@ WindowsMiniHud::create(std::function<void(core::DictationMode)> onSelectModeCall
     DwmSetWindowAttribute(windowHandle, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPreference,
                           sizeof(cornerPreference));
 
-    initializeTooltips();
+    initializeTooltipWindow();
     return {};
 }
 
-void WindowsMiniHud::initializeTooltips() {
+void WindowsMiniHud::initializeTooltipWindow() {
     if (windowHandle == nullptr) {
         return;
     }
@@ -175,49 +253,73 @@ void WindowsMiniHud::initializeTooltips() {
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SendMessageW(tooltipHandle, TTM_SETDELAYTIME, TTDT_INITIAL, 300);
     SendMessageW(tooltipHandle, TTM_SETMAXTIPWIDTH, 0, 320);
-
-    auto addTool = [this](UINT_PTR toolId, std::string_view textUtf8) {
-        std::wstring wideText = utf8ToWide(textUtf8);
-        TTTOOLINFOW toolInfo{};
-        toolInfo.cbSize = sizeof(TTTOOLINFOW);
-        toolInfo.uFlags = TTF_SUBCLASS;
-        toolInfo.hwnd = windowHandle;
-        toolInfo.uId = toolId;
-        toolInfo.lpszText = wideText.data();
-        toolInfo.rect = RECT{0, 0, 0, 0};
-        SendMessageW(tooltipHandle, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&toolInfo));
-    };
-
-    for (std::size_t index = 0; index < modeButtons.size(); ++index) {
-        addTool(tooltipBaseModeId + index, core::dictationModeTooltip(modeButtons[index].mode));
-    }
-    addTool(tooltipAboutId, "About Mesharet");
-    addTool(tooltipStopId, "Stop listening (Esc)");
 }
 
-void WindowsMiniHud::updateTooltipRects() {
+void WindowsMiniHud::syncTooltips() {
     if (tooltipHandle == nullptr || windowHandle == nullptr) {
         return;
     }
 
-    auto setToolRect = [this](UINT_PTR toolId, const HitRect& hitRect) {
+    std::vector<std::pair<std::string, HitRect>> activeTooltips;
+    activeTooltips.reserve(renderedPills.size());
+    for (const auto& pill : renderedPills) {
+        if (!pill.tooltip.empty()) {
+            activeTooltips.emplace_back(pill.tooltip, pill.rect);
+        }
+    }
+
+    bool textsChanged = (activeTooltips.size() != registeredTooltipTexts.size());
+    if (!textsChanged) {
+        for (std::size_t index = 0; index < activeTooltips.size(); ++index) {
+            if (activeTooltips[index].first != registeredTooltipTexts[index]) {
+                textsChanged = true;
+                break;
+            }
+        }
+    }
+
+    if (textsChanged) {
+        for (std::size_t index = 0; index < registeredTooltipTexts.size(); ++index) {
+            TTTOOLINFOW delInfo{};
+            delInfo.cbSize = sizeof(TTTOOLINFOW);
+            delInfo.hwnd = windowHandle;
+            delInfo.uId = tooltipBaseId + index;
+            SendMessageW(tooltipHandle, TTM_DELTOOLW, 0, reinterpret_cast<LPARAM>(&delInfo));
+        }
+
+        registeredTooltipTexts.clear();
+        registeredTooltipTexts.reserve(activeTooltips.size());
+        for (std::size_t index = 0; index < activeTooltips.size(); ++index) {
+            const auto& [textUtf8, hitRect] = activeTooltips[index];
+            std::wstring wideText = utf8ToWide(textUtf8);
+            TTTOOLINFOW toolInfo{};
+            toolInfo.cbSize = sizeof(TTTOOLINFOW);
+            toolInfo.uFlags = TTF_SUBCLASS;
+            toolInfo.hwnd = windowHandle;
+            toolInfo.uId = tooltipBaseId + index;
+            toolInfo.lpszText = wideText.data();
+            toolInfo.rect = RECT{hitRect.left, hitRect.top, hitRect.right, hitRect.bottom};
+            SendMessageW(tooltipHandle, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&toolInfo));
+            registeredTooltipTexts.push_back(textUtf8);
+        }
+        return;
+    }
+
+    for (std::size_t index = 0; index < activeTooltips.size(); ++index) {
+        const HitRect& hitRect = activeTooltips[index].second;
         TTTOOLINFOW toolInfo{};
         toolInfo.cbSize = sizeof(TTTOOLINFOW);
         toolInfo.hwnd = windowHandle;
-        toolInfo.uId = toolId;
+        toolInfo.uId = tooltipBaseId + index;
         toolInfo.rect = RECT{hitRect.left, hitRect.top, hitRect.right, hitRect.bottom};
         SendMessageW(tooltipHandle, TTM_NEWTOOLRECTW, 0, reinterpret_cast<LPARAM>(&toolInfo));
-    };
-
-    for (std::size_t index = 0; index < modeButtons.size(); ++index) {
-        setToolRect(tooltipBaseModeId + index, modeButtons[index].rect);
     }
-    setToolRect(tooltipAboutId, aboutButtonRect);
-    setToolRect(tooltipStopId, stopButtonRect);
 }
 
 void WindowsMiniHud::destroy() {
     cancelDrag();
+    registeredTooltipTexts.clear();
+    renderedPills.clear();
     if (tooltipHandle != nullptr) {
         DestroyWindow(tooltipHandle);
         tooltipHandle = nullptr;
@@ -228,12 +330,8 @@ void WindowsMiniHud::destroy() {
     }
 }
 
-void WindowsMiniHud::show(HudVisualState state, core::DictationMode activeMode,
-                          std::string_view statusText) {
-    visualState = state;
-    currentMode = activeMode;
-    statusLineText = utf8ToWide(statusText);
-
+void WindowsMiniHud::show(core::HudSnapshot snapshot) {
+    currentSnapshot = std::move(snapshot);
     if (windowHandle == nullptr) {
         return;
     }
@@ -243,12 +341,8 @@ void WindowsMiniHud::show(HudVisualState state, core::DictationMode activeMode,
     UpdateWindow(windowHandle);
 }
 
-void WindowsMiniHud::update(HudVisualState state, core::DictationMode activeMode,
-                            std::string_view statusText) {
-    visualState = state;
-    currentMode = activeMode;
-    statusLineText = utf8ToWide(statusText);
-
+void WindowsMiniHud::update(core::HudSnapshot snapshot) {
+    currentSnapshot = std::move(snapshot);
     if (windowHandle == nullptr) {
         return;
     }
@@ -258,7 +352,7 @@ void WindowsMiniHud::update(HudVisualState state, core::DictationMode activeMode
 
 void WindowsMiniHud::hide() {
     cancelDrag();
-    hoveredMode.reset();
+    hoveredPillId.reset();
     mouseTracking = false;
     if (windowHandle != nullptr) {
         ShowWindow(windowHandle, SW_HIDE);
@@ -351,12 +445,7 @@ void WindowsMiniHud::paint() {
     FillRect(memDc, &clientRect, bgBrush);
     DeleteObject(bgBrush);
 
-    COLORREF borderColor = colorGray40;
-    if (visualState == HudVisualState::clipboardAlert) {
-        borderColor = colorOrange;
-    } else if (visualState == HudVisualState::processing) {
-        borderColor = colorDarkBlue;
-    }
+    const COLORREF borderColor = resolveIndicatorColor(currentSnapshot.borderTone);
     HBRUSH borderBrush = CreateSolidBrush(borderColor);
     FrameRect(memDc, &clientRect, borderBrush);
     DeleteObject(borderBrush);
@@ -376,19 +465,7 @@ void WindowsMiniHud::paint() {
     const int topRowHeight = scaleDpi(24, dpi);
     const int dotY = padY + ((topRowHeight - dotSize) / 2);
 
-    COLORREF dotColor = colorGreen;
-    const wchar_t* titleText = L"mesharet \u00B7 LISTENING";
-    if (visualState == HudVisualState::speechReady) {
-        dotColor = colorRed;
-        titleText = L"mesharet \u00B7 SPEECH READY";
-    } else if (visualState == HudVisualState::processing) {
-        dotColor = colorDarkBlue;
-        titleText = L"mesharet \u00B7 PROCESSING";
-    } else if (visualState == HudVisualState::clipboardAlert) {
-        dotColor = colorOrange;
-        titleText = L"mesharet \u00B7 COPIED";
-    }
-
+    const COLORREF dotColor = resolveIndicatorColor(currentSnapshot.dotTone);
     HBRUSH dotBrush = CreateSolidBrush(dotColor);
     HPEN dotPen = CreatePen(PS_SOLID, 1, dotColor);
     HGDIOBJ oldBrush = SelectObject(memDc, dotBrush);
@@ -399,102 +476,63 @@ void WindowsMiniHud::paint() {
     DeleteObject(dotPen);
     DeleteObject(dotBrush);
 
-    for (auto& button : modeButtons) {
-        button.rect = {};
-    }
-    aboutButtonRect = {};
-    stopButtonRect = {};
+    renderedPills.clear();
+    renderedPills.reserve(currentSnapshot.pills.size());
 
     const int pillHeight = scaleDpi(22, dpi);
     const int pillTop = padY + ((topRowHeight - pillHeight) / 2);
-    const int gap = scaleDpi(6, dpi);
-    const int modeGap = scaleDpi(4, dpi);
+    const int groupGap = scaleDpi(6, dpi);
+    const int tightGap = scaleDpi(4, dpi);
     int rightEdge = width - padX;
 
     HGDIOBJ oldFont = SelectObject(memDc, badgeFont);
 
-    if (visualState != HudVisualState::clipboardAlert) {
-        // [Esc] stop pill
-        const int stopWidth = scaleDpi(42, dpi);
-        RECT stopRect{rightEdge - stopWidth, pillTop, rightEdge, pillTop + pillHeight};
-        stopButtonRect = {stopRect.left, stopRect.top, stopRect.right, stopRect.bottom};
-        drawRoundedPill(memDc, stopRect, pillRadius, colorGray60);
-        SetTextColor(memDc, colorBlack);
-        DrawTextW(memDc, L"Esc", -1, &stopRect,
+    // Lay out pills from right to left so their visual left-to-right order matches
+    // currentSnapshot.pills regardless of how many pills core provides.
+    for (std::size_t reverseIndex = currentSnapshot.pills.size(); reverseIndex > 0;
+         --reverseIndex) {
+        const std::size_t index = reverseIndex - 1U;
+        const core::HudPillSpec& pill = currentSnapshot.pills[index];
+        const int pillWidth = scaleDpi(resolvePillLogicalWidth(pill.sizeHint), dpi);
+        RECT pillRect{rightEdge - pillWidth, pillTop, rightEdge, pillTop + pillHeight};
+
+        const bool isHovered =
+            pill.isClickable() && hoveredPillId.has_value() && (*hoveredPillId == pill.id);
+        const PillColors colors = resolvePillColors(pill.tone, isHovered);
+
+        drawRoundedPill(memDc, pillRect, pillRadius, colors.background);
+        SetTextColor(memDc, colors.foreground);
+        const std::wstring labelWide = utf8ToWide(pill.label);
+        DrawTextW(memDc, labelWide.c_str(), -1, &pillRect,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        rightEdge = stopRect.left - gap;
 
-        // [i] About pill (clickable)
-        const int aboutWidth = scaleDpi(24, dpi);
-        RECT aboutRect{rightEdge - aboutWidth, pillTop, rightEdge, pillTop + pillHeight};
-        aboutButtonRect = {aboutRect.left, aboutRect.top, aboutRect.right, aboutRect.bottom};
-        drawRoundedPill(memDc, aboutRect, pillRadius, colorGray40);
-        SetTextColor(memDc, colorWhite);
-        DrawTextW(memDc, L"i", -1, &aboutRect,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        rightEdge = aboutRect.left - gap;
+        renderedPills.push_back(RenderedPill{
+            .id = pill.id,
+            .actionId = pill.actionId,
+            .tooltip = pill.tooltip,
+            .rect = {pillRect.left, pillRect.top, pillRect.right, pillRect.bottom},
+            .clickable = pill.isClickable(),
+        });
 
-        // Compact single-letter mode buttons: [V] [C] [E] [T] (laid out left-to-right).
-        const int modeButtonWidth = scaleDpi(26, dpi);
-        const int totalModesWidth =
-            static_cast<int>(modeButtons.size()) * modeButtonWidth +
-            static_cast<int>(modeButtons.size() - 1U) * modeGap;
-        int modeLeft = rightEdge - totalModesWidth;
-        for (auto& button : modeButtons) {
-            RECT btnRect{modeLeft, pillTop, modeLeft + modeButtonWidth, pillTop + pillHeight};
-            button.rect = {btnRect.left, btnRect.top, btnRect.right, btnRect.bottom};
-
-            const bool isActive = (button.mode == currentMode);
-            const bool isHovered = (!isActive && hoveredMode == button.mode);
-            const COLORREF fillColor =
-                isActive ? colorDarkBlue : (isHovered ? colorHoverMode : colorInactiveMode);
-            const COLORREF textColor = isActive ? colorWhite : colorGray80;
-
-            drawRoundedPill(memDc, btnRect, pillRadius, fillColor);
-            SetTextColor(memDc, textColor);
-            const std::wstring keyWide = utf8ToWide(core::dictationModeKey(button.mode));
-            DrawTextW(memDc, keyWide.c_str(), -1, &btnRect,
-                      DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-            modeLeft = btnRect.right + modeGap;
-        }
-        rightEdge = (rightEdge - totalModesWidth) - gap;
-
-        // Persistent Speech Buffer Indicator pill (non-clickable live status):
-        // Kategory Orange when speech is buffered, Dark Blue when AI is processing, Gray when empty.
-        const int speechWidth = scaleDpi(68, dpi);
-        RECT speechRect{rightEdge - speechWidth, pillTop, rightEdge, pillTop + pillHeight};
-        COLORREF speechBg = colorGray40;
-        COLORREF speechFg = colorWhite;
-        const wchar_t* speechLabel = L"Mic";
-        if (visualState == HudVisualState::speechReady) {
-            speechBg = colorOrange;
-            speechFg = colorBlack;
-            speechLabel = L"Speech";
-        } else if (visualState == HudVisualState::processing) {
-            speechBg = colorDarkBlue;
-            speechFg = colorWhite;
-            speechLabel = L"AI...";
-        }
-        drawRoundedPill(memDc, speechRect, pillRadius, speechBg);
-        SetTextColor(memDc, speechFg);
-        DrawTextW(memDc, speechLabel, -1, &speechRect,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        rightEdge = speechRect.left - gap;
+        const bool tightWithPrevious =
+            (index > 0U) && currentSnapshot.pills[index - 1U].groupedWithNext;
+        rightEdge = pillRect.left - (tightWithPrevious ? tightGap : groupGap);
     }
 
-    updateTooltipRects();
+    syncTooltips();
 
     SelectObject(memDc, titleFont);
     SetTextColor(memDc, colorWhite);
+    const std::wstring titleWide = utf8ToWide(currentSnapshot.title);
     RECT titleRect{padX + dotSize + scaleDpi(8, dpi), padY, rightEdge, padY + topRowHeight};
-    DrawTextW(memDc, titleText, -1, &titleRect,
+    DrawTextW(memDc, titleWide.c_str(), -1, &titleRect,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     SelectObject(memDc, statusFont);
     SetTextColor(memDc, colorGray80);
+    const std::wstring statusWide = utf8ToWide(currentSnapshot.statusText);
     RECT statusRect{padX, padY + topRowHeight + scaleDpi(4, dpi), width - padX, height - padY};
-    DrawTextW(memDc, statusLineText.c_str(), -1, &statusRect,
+    DrawTextW(memDc, statusWide.c_str(), -1, &statusRect,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     SelectObject(memDc, oldFont);
@@ -511,22 +549,19 @@ void WindowsMiniHud::paint() {
     EndPaint(windowHandle, &paintStruct);
 }
 
-std::optional<core::DictationMode> WindowsMiniHud::hitTestModeButton(int x, int y) const noexcept {
-    for (const auto& button : modeButtons) {
-        if (pointInHitRect(x, y, button.rect.left, button.rect.top, button.rect.right,
-                           button.rect.bottom)) {
-            return button.mode;
+const WindowsMiniHud::RenderedPill* WindowsMiniHud::hitTestClickablePill(int x,
+                                                                         int y) const noexcept {
+    for (const auto& pill : renderedPills) {
+        if (pill.clickable && pointInHitRect(x, y, pill.rect.left, pill.rect.top, pill.rect.right,
+                                             pill.rect.bottom)) {
+            return &pill;
         }
     }
-    return std::nullopt;
+    return nullptr;
 }
 
 bool WindowsMiniHud::isOverClickablePill(int x, int y) const noexcept {
-    return hitTestModeButton(x, y).has_value() ||
-           pointInHitRect(x, y, aboutButtonRect.left, aboutButtonRect.top, aboutButtonRect.right,
-                          aboutButtonRect.bottom) ||
-           pointInHitRect(x, y, stopButtonRect.left, stopButtonRect.top, stopButtonRect.right,
-                          stopButtonRect.bottom);
+    return hitTestClickablePill(x, y) != nullptr;
 }
 
 void WindowsMiniHud::handleLeftButtonDown(int x, int y) {
@@ -580,17 +615,20 @@ void WindowsMiniHud::handleMouseMove(int x, int y) {
         }
     }
 
-    const auto nextHovered = hitTestModeButton(x, y);
-    if (nextHovered != hoveredMode) {
-        hoveredMode = nextHovered;
+    std::optional<std::string> nextHovered;
+    if (const RenderedPill* pill = hitTestClickablePill(x, y); pill != nullptr) {
+        nextHovered = pill->id;
+    }
+    if (nextHovered != hoveredPillId) {
+        hoveredPillId = std::move(nextHovered);
         InvalidateRect(windowHandle, nullptr, FALSE);
     }
 }
 
 void WindowsMiniHud::handleMouseLeave() {
     mouseTracking = false;
-    if (hoveredMode.has_value()) {
-        hoveredMode.reset();
+    if (hoveredPillId.has_value()) {
+        hoveredPillId.reset();
         if (windowHandle != nullptr) {
             InvalidateRect(windowHandle, nullptr, FALSE);
         }
@@ -603,25 +641,9 @@ void WindowsMiniHud::handleLeftButtonUp(int x, int y) {
         return;
     }
 
-    if (const auto clickedMode = hitTestModeButton(x, y); clickedMode.has_value()) {
-        if (onSelectMode) {
-            onSelectMode(*clickedMode);
-        }
-        return;
-    }
-
-    if (pointInHitRect(x, y, aboutButtonRect.left, aboutButtonRect.top, aboutButtonRect.right,
-                       aboutButtonRect.bottom)) {
-        if (onShowAbout) {
-            onShowAbout();
-        }
-        return;
-    }
-
-    if (pointInHitRect(x, y, stopButtonRect.left, stopButtonRect.top, stopButtonRect.right,
-                       stopButtonRect.bottom)) {
-        if (onStop) {
-            onStop();
+    if (const RenderedPill* clicked = hitTestClickablePill(x, y); clicked != nullptr) {
+        if (onAction && !clicked->actionId.empty()) {
+            onAction(clicked->actionId);
         }
     }
 }

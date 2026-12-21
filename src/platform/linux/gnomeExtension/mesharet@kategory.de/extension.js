@@ -32,30 +32,19 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 const DAEMON_BUS_NAME = 'de.kategory.Mesharet';
 const DAEMON_OBJECT_PATH = '/de/kategory/Mesharet';
 const SHELL_BRIDGE_OBJECT_PATH = '/de/kategory/Mesharet/ShellBridge';
-const MESHARET_DISPLAY_NAME = 'Mesharet (משרת)';
-const MESHARET_VERSION = '0.1.0';
-const MESHARET_COPYRIGHT = 'Copyright (C) 2026 Jörg Kunze';
-const MESHARET_LICENSE_URL = 'https://www.gnu.org/licenses/';
 
 const DAEMON_IFACE_XML = `
 <node>
     <interface name="de.kategory.Mesharet">
         <method name="ToggleListening"/>
-        <method name="StopListening"/>
-        <method name="CycleMode"/>
-        <method name="SetMode">
-            <arg type="s" direction="in" name="modeId"/>
+        <method name="InvokeAction">
+            <arg type="s" direction="in" name="actionId"/>
         </method>
-        <method name="Quit"/>
-        <method name="GetState">
-            <arg type="s" direction="out" name="stage"/>
-            <arg type="s" direction="out" name="hudState"/>
-            <arg type="s" direction="out" name="modeId"/>
-            <arg type="s" direction="out" name="modeBadge"/>
-            <arg type="s" direction="out" name="statusText"/>
-            <arg type="b" direction="out" name="hasSpeech"/>
-            <arg type="b" direction="out" name="processing"/>
-            <arg type="b" direction="out" name="hudVisible"/>
+        <method name="GetUiSnapshot">
+            <arg type="s" direction="out" name="snapshotJson"/>
+        </method>
+        <method name="GetAboutInfo">
+            <arg type="s" direction="out" name="aboutJson"/>
         </method>
         <method name="GetConfig">
             <arg type="s" direction="out" name="mistralApiKey"/>
@@ -71,14 +60,6 @@ const DAEMON_IFACE_XML = `
             <arg type="b" direction="out" name="ok"/>
             <arg type="s" direction="out" name="errorMessage"/>
         </method>
-        <method name="GetAutostart">
-            <arg type="b" direction="out" name="enabled"/>
-        </method>
-        <method name="SetAutostart">
-            <arg type="b" direction="in" name="enabled"/>
-            <arg type="b" direction="out" name="ok"/>
-            <arg type="s" direction="out" name="errorMessage"/>
-        </method>
         <method name="RegisterShellBridge">
             <arg type="s" direction="in" name="busName"/>
         </method>
@@ -89,15 +70,8 @@ const DAEMON_IFACE_XML = `
         <method name="NotifyHudPointerState">
             <arg type="b" direction="in" name="pointerOverHud"/>
         </method>
-        <signal name="StateChanged">
-            <arg type="s" name="stage"/>
-            <arg type="s" name="hudState"/>
-            <arg type="s" name="modeId"/>
-            <arg type="s" name="modeBadge"/>
-            <arg type="s" name="statusText"/>
-            <arg type="b" name="hasSpeech"/>
-            <arg type="b" name="processing"/>
-            <arg type="b" name="hudVisible"/>
+        <signal name="UiSnapshotChanged">
+            <arg type="s" name="snapshotJson"/>
         </signal>
         <signal name="NotificationRequested">
             <arg type="s" name="title"/>
@@ -107,6 +81,7 @@ const DAEMON_IFACE_XML = `
         <signal name="ConfigPromptRequested">
             <arg type="s" name="reason"/>
         </signal>
+        <signal name="AboutRequested"/>
     </interface>
 </node>`;
 
@@ -136,22 +111,18 @@ export default class MesharetExtension extends Extension {
         this._settings = this.getSettings();
         this._daemonConnected = false;
         this._daemonProxy = null;
-        this._stateChangedSigId = 0;
+        this._uiSnapshotSigId = 0;
         this._notificationSigId = 0;
         this._configPromptSigId = 0;
+        this._aboutRequestedSigId = 0;
         this._focusSignalId = 0;
         this._stageCaptureId = 0;
 
-        this._state = {
-            stage: 'idle',
-            hudState: 'listeningFree',
-            modeId: 'copyEdit',
-            modeBadge: 'C - Copy Edit',
-            statusText: 'Idle',
-            hasSpeech: false,
-            processing: false,
-            hudVisible: false,
-        };
+        this._uiSnapshot = null;
+        this._aboutInfo = null;
+        this._trayMenuOpen = false;
+        this._lastTrayMenuJson = '';
+        this._lastHudPillsJson = '';
 
         this._pointerOverHud = false;
         this._draggingHud = false;
@@ -162,7 +133,6 @@ export default class MesharetExtension extends Extension {
         this._customHudPos = null;
         this._aboutDialog = null;
         this._configDialog = null;
-        this._syncingAutostart = false;
 
         this._createPanelIndicator();
         this._createMiniHud();
@@ -265,68 +235,82 @@ export default class MesharetExtension extends Extension {
         panelBox.add_child(this._panelDot);
         this._indicator.add_child(panelBox);
 
-        this._menuStatusItem = new PopupMenu.PopupMenuItem('mesharet daemon not running', {
-            reactive: false,
-        });
-        this._indicator.menu.addMenuItem(this._menuStatusItem);
-
-        this._menuToggleItem = new PopupMenu.PopupMenuItem('Start Listening (Ctrl+Shift+H)');
-        this._menuToggleItem.connect('activate', () => this._callDaemon('ToggleListening'));
-        this._indicator.menu.addMenuItem(this._menuToggleItem);
-
-        this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-        this._modeMenuItems = new Map();
-        const modeEntries = [
-            ['verbatim', 'Mode: Verbatim (V) - Voxtral STT only'],
-            ['copyEdit', 'Mode: Copy Edit (C) - Grammar & cleanup'],
-            ['editorial', 'Mode: Editorial (E) - Rewrite & fact-check'],
-            ['commandLine', 'Mode: Command Line (T) - Linux Bash (Enter held)'],
-        ];
-        for (const [modeId, label] of modeEntries) {
-            const item = new PopupMenu.PopupMenuItem(label);
-            item.connect('activate', () => this._callDaemon('SetMode', modeId));
-            this._indicator.menu.addMenuItem(item);
-            this._modeMenuItems.set(modeId, item);
-        }
-
-        this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-        this._menuAutostartItem = new PopupMenu.PopupSwitchMenuItem('Start with system', false);
-        this._menuAutostartItem.connect('toggled', (_item, state) => {
-            if (this._syncingAutostart || !this._daemonProxy || !this._daemonConnected) {
-                return;
-            }
-            this._daemonProxy.SetAutostartRemote(Boolean(state), (result, err) => {
-                if (err || !result || !result[0]) {
-                    const msg = (result && result[1]) || 'Failed to update autostart setting.';
-                    Main.notify('mesharet', msg);
-                    this._refreshAutostartState();
-                }
-            });
-        });
-        this._indicator.menu.addMenuItem(this._menuAutostartItem);
-
         this._indicator.menu.connect('open-state-changed', (_menu, isOpen) => {
-            if (isOpen && this._daemonConnected) {
-                this._refreshAutostartState();
+            this._trayMenuOpen = isOpen;
+            if (isOpen && this._daemonConnected && this._daemonProxy) {
+                this._daemonProxy.GetUiSnapshotRemote((result, err) => {
+                    if (!err && result && result[0]) {
+                        this._applyUiSnapshotJson(result[0]);
+                    }
+                });
             }
         });
-
-        this._menuConfigItem = new PopupMenu.PopupMenuItem('Configuration...');
-        this._menuConfigItem.connect('activate', () => this._openConfigDialog('manual'));
-        this._indicator.menu.addMenuItem(this._menuConfigItem);
-
-        this._menuAboutItem = new PopupMenu.PopupMenuItem(`About ${MESHARET_DISPLAY_NAME}...`);
-        this._menuAboutItem.connect('activate', () => this._showAboutDialog());
-        this._indicator.menu.addMenuItem(this._menuAboutItem);
-
-        this._menuQuitItem = new PopupMenu.PopupMenuItem('Exit mesharet');
-        this._menuQuitItem.connect('activate', () => this._callDaemon('Quit'));
-        this._indicator.menu.addMenuItem(this._menuQuitItem);
 
         Main.panel.addToStatusArea('mesharet-indicator', this._indicator, 1, 'right');
+        this._rebuildTrayMenu();
         this._updateIndicatorUi();
+    }
+
+    _rebuildTrayMenu() {
+        if (!this._indicator) {
+            return;
+        }
+
+        const menuItems =
+            this._daemonConnected && this._uiSnapshot?.trayMenu?.items
+                ? this._uiSnapshot.trayMenu.items
+                : null;
+        const serialized = menuItems ? JSON.stringify(menuItems) : 'offline';
+        if (serialized === this._lastTrayMenuJson) {
+            return;
+        }
+        this._lastTrayMenuJson = serialized;
+
+        this._indicator.menu.removeAll();
+
+        if (!menuItems) {
+            const statusItem = new PopupMenu.PopupMenuItem('mesharet daemon not running', {
+                reactive: false,
+            });
+            this._indicator.menu.addMenuItem(statusItem);
+            return;
+        }
+
+        for (const item of menuItems) {
+            if (item.kind === 'separator') {
+                this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+                continue;
+            }
+
+            if (item.kind === 'toggle') {
+                const switchItem = new PopupMenu.PopupSwitchMenuItem(
+                    item.label ?? '',
+                    Boolean(item.checked)
+                );
+                switchItem.sensitive = item.enabled !== false;
+                switchItem.connect('toggled', () => {
+                    if (item.actionId) {
+                        this._callDaemon('InvokeAction', item.actionId);
+                    }
+                });
+                this._indicator.menu.addMenuItem(switchItem);
+                continue;
+            }
+
+            const menuItem = new PopupMenu.PopupMenuItem(item.label ?? '');
+            menuItem.sensitive = item.enabled !== false;
+            if (item.kind === 'radio') {
+                menuItem.setOrnament(
+                    item.checked ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE
+                );
+            }
+            menuItem.connect('activate', () => {
+                if (item.actionId) {
+                    this._callDaemon('InvokeAction', item.actionId);
+                }
+            });
+            this._indicator.menu.addMenuItem(menuItem);
+        }
     }
 
     _createMiniHud() {
@@ -362,12 +346,12 @@ export default class MesharetExtension extends Extension {
         });
 
         this._hudDot = new St.Widget({
-            style_class: 'mesharet-hud-dot mesharet-dot-listening',
+            style_class: 'mesharet-hud-dot mesharet-dot-tone-positive',
             y_align: Clutter.ActorAlign.CENTER,
         });
 
         this._hudTitle = new St.Label({
-            text: 'mesharet \u00B7 LISTENING',
+            text: 'mesharet',
             style_class: 'mesharet-hud-title',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
@@ -375,12 +359,6 @@ export default class MesharetExtension extends Extension {
 
         this._hudPillsBox = new St.BoxLayout({
             style_class: 'mesharet-hud-pills',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-
-        this._speechPill = new St.Label({
-            text: 'Mic',
-            style_class: 'mesharet-pill mesharet-pill-speech-idle',
             y_align: Clutter.ActorAlign.CENTER,
         });
 
@@ -393,98 +371,12 @@ export default class MesharetExtension extends Extension {
         });
         Main.layoutManager.uiGroup.add_child(this._hudTooltip);
 
-        const attachTooltip = (actor, tooltipText) => {
-            actor.connect('notify::hover', () => {
-                if (!this._hudTooltip) {
-                    return;
-                }
-                if (actor.hover && this._hud?.visible) {
-                    this._hudTooltip.text = tooltipText;
-                    const [actorX, actorY] = actor.get_transformed_position();
-                    const [actorW] = actor.get_transformed_size();
-                    const [, tipW] = this._hudTooltip.get_preferred_width(-1);
-                    const [, tipH] = this._hudTooltip.get_preferred_height(tipW);
-                    const tipX = Math.round(actorX + (actorW - tipW) / 2);
-                    const tipY = Math.round(Math.max(4, actorY - tipH - 6));
-                    this._hudTooltip.set_position(tipX, tipY);
-                    this._hudTooltip.visible = true;
-                } else {
-                    this._hudTooltip.visible = false;
-                }
-            });
-        };
-
-        this._modeButtons = new Map();
-        const hudModeSpecs = [
-            ['verbatim', 'V', 'Verbatim (STT only, no LLM)'],
-            ['copyEdit', 'C', 'Copy Edit (Spelling, grammar & cleanup)'],
-            ['editorial', 'E', 'Editorial (Rewrite, meta-instructions & fact-check)'],
-            ['commandLine', 'T', 'Command Line (Linux Bash only, Enter held)'],
-        ];
-        this._modeButtonsBox = new St.BoxLayout({
-            style_class: 'mesharet-hud-mode-buttons',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        for (const [modeId, letter, tooltipText] of hudModeSpecs) {
-            const btn = new St.Label({
-                text: letter,
-                style_class: 'mesharet-pill mesharet-pill-mode-btn',
-                reactive: true,
-                can_focus: false,
-                track_hover: true,
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            btn.connect('button-press-event', () => Clutter.EVENT_STOP);
-            btn.connect('button-release-event', () => {
-                this._callDaemon('SetMode', modeId);
-                return Clutter.EVENT_STOP;
-            });
-            attachTooltip(btn, tooltipText);
-            this._modeButtonsBox.add_child(btn);
-            this._modeButtons.set(modeId, btn);
-        }
-
-        this._aboutPill = new St.Label({
-            text: 'i',
-            style_class: 'mesharet-pill mesharet-pill-about',
-            reactive: true,
-            can_focus: false,
-            track_hover: true,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this._aboutPill.connect('button-press-event', () => Clutter.EVENT_STOP);
-        this._aboutPill.connect('button-release-event', () => {
-            this._showAboutDialog();
-            return Clutter.EVENT_STOP;
-        });
-        attachTooltip(this._aboutPill, 'About Mesharet');
-
-        this._stopPill = new St.Label({
-            text: 'Esc',
-            style_class: 'mesharet-pill mesharet-pill-stop',
-            reactive: true,
-            can_focus: false,
-            track_hover: true,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this._stopPill.connect('button-press-event', () => Clutter.EVENT_STOP);
-        this._stopPill.connect('button-release-event', () => {
-            this._callDaemon('StopListening');
-            return Clutter.EVENT_STOP;
-        });
-        attachTooltip(this._stopPill, 'Stop listening (Esc)');
-
-        this._hudPillsBox.add_child(this._speechPill);
-        this._hudPillsBox.add_child(this._modeButtonsBox);
-        this._hudPillsBox.add_child(this._aboutPill);
-        this._hudPillsBox.add_child(this._stopPill);
-
         topRow.add_child(this._hudDot);
         topRow.add_child(this._hudTitle);
         topRow.add_child(this._hudPillsBox);
 
         this._hudStatus = new St.Label({
-            text: 'Listening (speak to buffer, or type & navigate freely)',
+            text: '',
             style_class: 'mesharet-hud-status',
         });
 
@@ -492,6 +384,87 @@ export default class MesharetExtension extends Extension {
         this._hud.add_child(this._hudStatus);
 
         Main.layoutManager.uiGroup.add_child(this._hud);
+    }
+
+    _attachHudTooltip(actor, tooltipText) {
+        if (!tooltipText) {
+            return;
+        }
+        actor.connect('notify::hover', () => {
+            if (!this._hudTooltip) {
+                return;
+            }
+            if (actor.hover && this._hud?.visible) {
+                this._hudTooltip.text = tooltipText;
+                const [actorX, actorY] = actor.get_transformed_position();
+                const [actorW] = actor.get_transformed_size();
+                const [, tipW] = this._hudTooltip.get_preferred_width(-1);
+                const [, tipH] = this._hudTooltip.get_preferred_height(tipW);
+                const tipX = Math.round(actorX + (actorW - tipW) / 2);
+                const tipY = Math.round(Math.max(4, actorY - tipH - 6));
+                this._hudTooltip.set_position(tipX, tipY);
+                this._hudTooltip.visible = true;
+            } else {
+                this._hudTooltip.visible = false;
+            }
+        });
+    }
+
+    _rebuildHudPills(pills) {
+        if (!this._hudPillsBox) {
+            return;
+        }
+
+        const pillList = Array.isArray(pills) ? pills : [];
+        const serialized = JSON.stringify(pillList);
+        if (serialized === this._lastHudPillsJson) {
+            return;
+        }
+        this._lastHudPillsJson = serialized;
+
+        if (this._hudTooltip) {
+            this._hudTooltip.visible = false;
+        }
+        this._hudPillsBox.destroy_all_children();
+
+        for (let index = 0; index < pillList.length; ++index) {
+            const pill = pillList[index];
+            const clickable = Boolean(pill.actionId);
+            const classes = [
+                'mesharet-pill',
+                `mesharet-pill-tone-${pill.tone ?? 'neutral'}`,
+                `mesharet-pill-size-${pill.sizeHint ?? 'standard'}`,
+            ];
+            if (clickable) {
+                classes.push('mesharet-pill-clickable');
+            }
+            if (pill.groupedWithNext) {
+                classes.push('mesharet-pill-grouped');
+            }
+            if (index === pillList.length - 1) {
+                classes.push('mesharet-pill-last');
+            }
+
+            const actor = new St.Label({
+                text: pill.label ?? '',
+                style_class: classes.join(' '),
+                reactive: clickable,
+                can_focus: false,
+                track_hover: clickable || Boolean(pill.tooltip),
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            if (clickable) {
+                actor.connect('button-press-event', () => Clutter.EVENT_STOP);
+                actor.connect('button-release-event', () => {
+                    this._callDaemon('InvokeAction', pill.actionId);
+                    return Clutter.EVENT_STOP;
+                });
+            }
+            this._attachHudTooltip(actor, pill.tooltip ?? '');
+            this._hudPillsBox.add_child(actor);
+        }
+
+        this._hudPillsBox.visible = pillList.length > 0;
     }
 
     _closeConfigDialog() {
@@ -691,36 +664,42 @@ export default class MesharetExtension extends Extension {
             style_class: 'mesharet-about-content',
         });
 
+        const about = this._aboutInfo ?? {
+            displayName: 'Mesharet',
+            version: '',
+            gitCommit: '',
+            copyright: '',
+            licenseUrl: 'https://www.gnu.org/licenses/',
+            body: 'Start the mesharet daemon to view full version and license details.',
+        };
+
+        const versionSuffix = about.version
+            ? (about.gitCommit ? ` v${about.version} (${about.gitCommit})` : ` v${about.version}`)
+            : '';
         const titleLabel = new St.Label({
-            text: `${MESHARET_DISPLAY_NAME} v${MESHARET_VERSION}`,
+            text: `${about.displayName}${versionSuffix}`,
             style_class: 'mesharet-about-title',
         });
         const copyrightLabel = new St.Label({
-            text: MESHARET_COPYRIGHT,
+            text: about.copyright ?? '',
             style_class: 'mesharet-about-copyright',
         });
         const licenseLabel = new St.Label({
-            text:
-                'Mesharet is Free Software by Kategory, provided under the GNU General Public ' +
-                'License v3.0 or later (GPL-3.0-or-later). You are free to use, study, modify, ' +
-                'and redistribute it under the terms of the GNU GPL.\n\n' +
-                'This program is distributed in the hope that it will be useful, but WITHOUT ' +
-                'ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS ' +
-                'FOR A PARTICULAR PURPOSE.\n\n' +
-                'Third-party attributions: see THIRD_PARTY_LICENSES.md.',
+            text: about.body ?? '',
             style_class: 'mesharet-about-body',
         });
         licenseLabel.clutter_text.line_wrap = true;
 
+        const licenseUrl = about.licenseUrl || 'https://www.gnu.org/licenses/';
         const linkButton = new St.Button({
-            label: MESHARET_LICENSE_URL,
+            label: licenseUrl,
             style_class: 'mesharet-about-link',
             x_align: Clutter.ActorAlign.START,
             can_focus: true,
         });
         linkButton.connect('clicked', () => {
             try {
-                Gio.AppInfo.launch_default_for_uri(MESHARET_LICENSE_URL, null);
+                Gio.AppInfo.launch_default_for_uri(licenseUrl, null);
             } catch (_err) {
                 // Ignore if no default browser is registered in this session.
             }
@@ -868,10 +847,10 @@ export default class MesharetExtension extends Extension {
                 }
                 this._daemonConnected = true;
 
-                this._stateChangedSigId = proxy.connectSignal(
-                    'StateChanged',
-                    (_proxy, _sender, params) => {
-                        this._applyRemoteState(params);
+                this._uiSnapshotSigId = proxy.connectSignal(
+                    'UiSnapshotChanged',
+                    (_proxy, _sender, [snapshotJson]) => {
+                        this._applyUiSnapshotJson(snapshotJson);
                     }
                 );
                 this._notificationSigId = proxy.connectSignal(
@@ -883,19 +862,38 @@ export default class MesharetExtension extends Extension {
                 this._configPromptSigId = proxy.connectSignal(
                     'ConfigPromptRequested',
                     (_proxy, _sender, [reason]) => {
-                        const mode = reason === 'startup' ? 'startup' : 'usageAttempt';
+                        let mode = 'usageAttempt';
+                        if (reason === 'startup') {
+                            mode = 'startup';
+                        } else if (reason === 'manual') {
+                            mode = 'manual';
+                        }
                         this._openConfigDialog(mode);
+                    }
+                );
+                this._aboutRequestedSigId = proxy.connectSignal(
+                    'AboutRequested',
+                    () => {
+                        this._showAboutDialog();
                     }
                 );
 
                 const uniqueName = Gio.DBus.session.get_unique_name() ?? '';
                 proxy.RegisterShellBridgeRemote(uniqueName, () => {});
-                proxy.GetStateRemote((result, err) => {
-                    if (!err && result) {
-                        this._applyRemoteState(result);
+                proxy.GetAboutInfoRemote((result, err) => {
+                    if (!err && result && result[0]) {
+                        try {
+                            this._aboutInfo = JSON.parse(result[0]);
+                        } catch (_parseErr) {
+                            this._aboutInfo = null;
+                        }
                     }
                 });
-                this._refreshAutostartState();
+                proxy.GetUiSnapshotRemote((result, err) => {
+                    if (!err && result && result[0]) {
+                        this._applyUiSnapshotJson(result[0]);
+                    }
+                });
                 this._updateIndicatorUi();
             }
         );
@@ -904,19 +902,20 @@ export default class MesharetExtension extends Extension {
     _onDaemonVanished() {
         this._daemonConnected = false;
         this._disconnectDaemonProxy();
-        this._state.stage = 'idle';
-        this._state.hudVisible = false;
-        this._state.hasSpeech = false;
-        this._state.processing = false;
+        this._uiSnapshot = null;
+        this._aboutInfo = null;
+        this._lastTrayMenuJson = '';
+        this._lastHudPillsJson = '';
+        this._rebuildTrayMenu();
         this._updateIndicatorUi();
         this._updateHudUi();
     }
 
     _disconnectDaemonProxy() {
         if (this._daemonProxy) {
-            if (this._stateChangedSigId) {
-                this._daemonProxy.disconnectSignal(this._stateChangedSigId);
-                this._stateChangedSigId = 0;
+            if (this._uiSnapshotSigId) {
+                this._daemonProxy.disconnectSignal(this._uiSnapshotSigId);
+                this._uiSnapshotSigId = 0;
             }
             if (this._notificationSigId) {
                 this._daemonProxy.disconnectSignal(this._notificationSigId);
@@ -925,6 +924,10 @@ export default class MesharetExtension extends Extension {
             if (this._configPromptSigId) {
                 this._daemonProxy.disconnectSignal(this._configPromptSigId);
                 this._configPromptSigId = 0;
+            }
+            if (this._aboutRequestedSigId) {
+                this._daemonProxy.disconnectSignal(this._aboutRequestedSigId);
+                this._aboutRequestedSigId = 0;
             }
             this._daemonProxy = null;
         }
@@ -953,35 +956,15 @@ export default class MesharetExtension extends Extension {
         this._callDaemon('NotifyFocusChanged', id, wmClass);
     }
 
-    _applyRemoteState(params) {
-        const [stage, hudState, modeId, modeBadge, statusText, hasSpeech, processing, hudVisible] =
-            params;
-        this._state = {
-            stage,
-            hudState,
-            modeId,
-            modeBadge,
-            statusText,
-            hasSpeech,
-            processing,
-            hudVisible,
-        };
-        this._updateIndicatorUi();
-        this._updateHudUi();
-    }
-
-    _refreshAutostartState() {
-        if (!this._daemonProxy || !this._daemonConnected || !this._menuAutostartItem) {
+    _applyUiSnapshotJson(snapshotJson) {
+        try {
+            this._uiSnapshot = JSON.parse(snapshotJson);
+        } catch (_err) {
             return;
         }
-        this._daemonProxy.GetAutostartRemote((result, err) => {
-            if (err || !result || !this._menuAutostartItem) {
-                return;
-            }
-            this._syncingAutostart = true;
-            this._menuAutostartItem.setToggleState(Boolean(result[0]));
-            this._syncingAutostart = false;
-        });
+        this._rebuildTrayMenu();
+        this._updateIndicatorUi();
+        this._updateHudUi();
     }
 
     _updateIndicatorUi() {
@@ -990,25 +973,8 @@ export default class MesharetExtension extends Extension {
         }
 
         const connected = this._daemonConnected;
-        const listening = connected && this._state.stage === 'listening';
-
-        this._menuStatusItem.visible = !connected;
-        this._menuToggleItem.sensitive = connected;
-        this._menuAutostartItem.sensitive = connected;
-        this._menuConfigItem.sensitive = connected;
-        this._menuQuitItem.sensitive = connected;
-        this._menuToggleItem.label.text = listening
-            ? 'Stop Listening (Esc / Ctrl+Shift+H)'
-            : 'Start Listening (Ctrl+Shift+H)';
-
-        for (const [modeId, item] of this._modeMenuItems.entries()) {
-            item.sensitive = connected;
-            item.setOrnament(
-                connected && modeId === this._state.modeId
-                    ? PopupMenu.Ornament.DOT
-                    : PopupMenu.Ornament.NONE
-            );
-        }
+        const snapshot = this._uiSnapshot;
+        const listening = connected && snapshot?.stage === 'listening';
 
         this._panelDot.remove_style_class_name('mesharet-panel-dot-listening');
         this._panelDot.remove_style_class_name('mesharet-panel-dot-speech');
@@ -1018,10 +984,10 @@ export default class MesharetExtension extends Extension {
         if (!connected) {
             this._panelDot.visible = true;
             this._panelDot.add_style_class_name('mesharet-panel-dot-offline');
-        } else if (listening && this._state.hasSpeech) {
+        } else if (listening && snapshot?.hasSpeech) {
             this._panelDot.visible = true;
             this._panelDot.add_style_class_name('mesharet-panel-dot-speech');
-        } else if (this._state.processing) {
+        } else if (snapshot?.processing) {
             this._panelDot.visible = true;
             this._panelDot.add_style_class_name('mesharet-panel-dot-processing');
         } else if (listening) {
@@ -1037,7 +1003,8 @@ export default class MesharetExtension extends Extension {
             return;
         }
 
-        if (!this._state.hudVisible || !this._daemonConnected) {
+        const hud = this._uiSnapshot?.hud;
+        if (!hud?.visible || !this._daemonConnected) {
             this._stopHudDrag();
             this._hud.visible = false;
             if (this._hudTooltip) {
@@ -1050,55 +1017,21 @@ export default class MesharetExtension extends Extension {
             return;
         }
 
-        const state = this._state.hudState;
-        this._hud.remove_style_class_name('mesharet-hud-processing');
-        this._hud.remove_style_class_name('mesharet-hud-alert');
-
-        this._hudDot.remove_style_class_name('mesharet-dot-listening');
-        this._hudDot.remove_style_class_name('mesharet-dot-speech');
-        this._hudDot.remove_style_class_name('mesharet-dot-processing');
-        this._hudDot.remove_style_class_name('mesharet-dot-alert');
-
-        this._speechPill.remove_style_class_name('mesharet-pill-speech-idle');
-        this._speechPill.remove_style_class_name('mesharet-pill-speech-ready');
-        this._speechPill.remove_style_class_name('mesharet-pill-speech-processing');
-
-        if (state === 'speechReady') {
-            this._hudDot.add_style_class_name('mesharet-dot-speech');
-            this._hudTitle.text = 'mesharet \u00B7 SPEECH READY';
-            this._speechPill.text = 'Speech';
-            this._speechPill.add_style_class_name('mesharet-pill-speech-ready');
-            this._hudPillsBox.visible = true;
-        } else if (state === 'processing') {
-            this._hud.add_style_class_name('mesharet-hud-processing');
-            this._hudDot.add_style_class_name('mesharet-dot-processing');
-            this._hudTitle.text = 'mesharet \u00B7 PROCESSING';
-            this._speechPill.text = 'AI...';
-            this._speechPill.add_style_class_name('mesharet-pill-speech-processing');
-            this._hudPillsBox.visible = true;
-        } else if (state === 'clipboardAlert') {
-            this._hud.add_style_class_name('mesharet-hud-alert');
-            this._hudDot.add_style_class_name('mesharet-dot-alert');
-            this._hudTitle.text = 'mesharet \u00B7 COPIED';
-            this._hudPillsBox.visible = false;
-        } else {
-            this._hudDot.add_style_class_name('mesharet-dot-listening');
-            this._hudTitle.text = 'mesharet \u00B7 LISTENING';
-            this._speechPill.text = 'Mic';
-            this._speechPill.add_style_class_name('mesharet-pill-speech-idle');
-            this._hudPillsBox.visible = true;
+        this._hud.remove_style_class_name('mesharet-hud-border-processing');
+        this._hud.remove_style_class_name('mesharet-hud-border-attention');
+        this._hud.remove_style_class_name('mesharet-hud-border-urgent');
+        if (
+            hud.borderTone === 'processing' ||
+            hud.borderTone === 'attention' ||
+            hud.borderTone === 'urgent'
+        ) {
+            this._hud.add_style_class_name(`mesharet-hud-border-${hud.borderTone}`);
         }
 
-        if (this._modeButtons) {
-            for (const [modeId, btn] of this._modeButtons.entries()) {
-                if (modeId === this._state.modeId) {
-                    btn.add_style_class_name('mesharet-pill-mode-btn-active');
-                } else {
-                    btn.remove_style_class_name('mesharet-pill-mode-btn-active');
-                }
-            }
-        }
-        this._hudStatus.text = this._state.statusText;
+        this._hudDot.style_class = `mesharet-hud-dot mesharet-dot-tone-${hud.dotTone ?? 'positive'}`;
+        this._hudTitle.text = hud.title ?? '';
+        this._hudStatus.text = hud.statusText ?? '';
+        this._rebuildHudPills(hud.pills);
 
         const wasHidden = !this._hud.visible;
         this._hud.visible = true;

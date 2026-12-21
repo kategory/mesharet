@@ -22,6 +22,7 @@
 #include "core/httpClient.hpp"
 #include "core/interactionModel.hpp"
 #include "core/mistralClient.hpp"
+#include "core/uiSpec.hpp"
 #include "core/vadAudioBuffer.hpp"
 #include "platform/audioCapture.hpp"
 #include "platform/desktopApp.hpp"
@@ -113,6 +114,8 @@ private:
     std::array<bool, 256> swallowedVirtualKeys{};
     std::deque<PendingInjection> injectionQueue;
     bool injectionInFlight{false};
+    std::deque<std::string> pendingUiActions;
+    std::vector<std::string> activeTrayMenuActions;
 
     std::mutex pipelineMutex;
     std::condition_variable pipelineCv;
@@ -133,6 +136,9 @@ private:
     void updateTrayTooltip();
     void removeTrayIcon();
     void showTrayContextMenu();
+    void handleUiAction(std::string_view actionId);
+    void drainPendingUiActions();
+    void updateHud(bool showWindow, core::HudVisualState state, std::string_view statusText);
     bool showConfigDialog(ConfigPromptMode promptMode = ConfigPromptMode::manual);
     void handleToggleListeningRequest();
     void showAboutDialog();
@@ -151,7 +157,7 @@ private:
     [[nodiscard]] bool installStage1Hooks();
     void uninstallStage1Hooks();
     [[nodiscard]] bool isPipelineBusy() const noexcept;
-    [[nodiscard]] HudVisualState currentHudVisualState() const noexcept;
+    [[nodiscard]] core::HudVisualState currentHudVisualState() const noexcept;
     void rescueQueuedInjectionsToClipboard();
     void cancelPendingInjections();
     void applyAction(const core::InteractionAction& action);

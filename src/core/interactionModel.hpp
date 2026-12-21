@@ -96,6 +96,7 @@ struct InteractionAction {
 [[nodiscard]] std::string_view dictationModeKey(DictationMode mode) noexcept;
 [[nodiscard]] std::string_view dictationModeLabel(DictationMode mode) noexcept;
 [[nodiscard]] std::string_view dictationModeShortLabel(DictationMode mode) noexcept;
+[[nodiscard]] std::string_view dictationModeMenuLabel(DictationMode mode) noexcept;
 [[nodiscard]] std::string_view dictationModeTooltip(DictationMode mode) noexcept;
 [[nodiscard]] std::optional<DictationMode> parseDictationModeId(std::string_view id) noexcept;
 [[nodiscard]] bool modePassesEnterThroughByDefault(DictationMode mode) noexcept;

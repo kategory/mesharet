@@ -282,3 +282,24 @@ As Mesharet grew, the repository root accumulated separate top-level folders for
 3. **Lean Repository Root:** Move `DECISIONS.md`, `SECURITY.md`, and `TASKS.md` into `docs/`, keeping only tool/CMake/Git/GitHub/agent/licensing root files (`CMakeLists.txt`, `CMakePresets.json`, dotfiles, `AGENTS.md`, `GEMINI.md`, `README.md`, `CHANGELOG.md`, `AUTHORS`, `COPYING`, `THIRD_PARTY_LICENSES.md`) in the repository root.
 4. **Include Hygiene:** Point `mesharetCore`'s `PUBLIC` include directory at `${CMAKE_SOURCE_DIR}/src` instead of `${CMAKE_SOURCE_DIR}` so all `#include "core/..."` and `#include "platform/..."` directives remain unchanged while keeping the repository root off the compiler include path.
 5. **Remove `internal/`:** Delete the unused `internal/` directory and its rule in `AGENTS.md`.
+
+---
+
+## ADR-013: Platform-Independent Declarative UI View-Model (`src/core/uiSpec`) & JSON-over-D-Bus Contract
+
+* **Date:** 2026-12-21
+* **Status:** Accepted
+
+### Context
+HUD pills (`Mic`, `V`/`C`/`E`/`T`, `i`, `Esc`), tray context menu entries, and About metadata (`displayName`, `version`, `copyright`, `licenseUrl`) were previously hardcoded separately in `WindowsMiniHud`, `WindowsDesktopApp`, and the GNOME Shell extension (`extension.js`). Adding a new dictation mode or HUD control required parallel edits across multiple platform files, and `extension.js` had already drifted out of sync (`MESHARET_VERSION = '0.1.0'` vs. `0.3.2` in `CMakeLists.txt`).
+
+### Alternatives Considered
+1. **Build a cross-platform GUI toolkit abstraction in `src/core/`:** Rejected as over-engineered; `src/core/` must never assume pixel geometry, widget shapes, or desktop windowing (preserving Android NDK portability).
+2. **Typed D-Bus struct arrays (`a(ssssbb)`) for Linux:** Rejected because `sd-bus` C code for nested variable-length arrays is verbose and breaks wire signatures whenever a field is added.
+3. **Declarative View-Model in `src/core/uiSpec` + Semantic Tones/Size Hints + Generic `actionId` Dispatch + JSON over D-Bus (Chosen):**
+   * `src/core/uiSpec.hpp/.cpp` builds `HudSnapshot`, `TrayMenuSpec`, `AboutInfoSpec`, and `DesktopUiSnapshot` using semantic tones (`neutral`, `muted`, `active`, `attention`, `urgent`, `processing`, `positive`, `stop`) and semantic size hints (`compact`, `standard`, `wide`) — zero RGB values and zero pixel dimensions in `src/core/`.
+   * Every clickable HUD pill and tray menu item carries an opaque string `actionId` parsed centrally by `core::parseUiAction()`. Adding a new mode or action requires zero changes in platform HUD/menu renderers or D-Bus method signatures.
+   * Windows consumes C++ structs directly; Linux serializes `DesktopUiSnapshot` and `AboutInfoSpec` to JSON (reusing `nlohmann/json` already linked into `mesharetCore`) over `GetUiSnapshot` / `UiSnapshotChanged` / `GetAboutInfo` and dispatches all clicks via `InvokeAction(actionId)`.
+
+### Decision
+Adopt the declarative UI View-Model in `src/core/uiSpec` for the Mini-HUD, tray context menu, and About metadata across Windows and Linux, keeping native rendering and styling details strictly in `src/platform/`.

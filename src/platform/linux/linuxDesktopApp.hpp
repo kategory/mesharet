@@ -22,6 +22,7 @@
 #include "core/httpClient.hpp"
 #include "core/interactionModel.hpp"
 #include "core/mistralClient.hpp"
+#include "core/uiSpec.hpp"
 #include "core/vadAudioBuffer.hpp"
 #include "platform/audioCapture.hpp"
 #include "platform/desktopApp.hpp"
@@ -139,7 +140,7 @@ private:
     bool pointerOverHud{false};
     std::uint64_t activeTargetGeneration{1};
     bool hudVisible{false};
-    std::string hudVisualState{"listeningFree"};
+    core::HudVisualState hudVisualState{core::HudVisualState::listeningFree};
     std::string hudStatusText{"Idle"};
 
     // Non-blocking timer-sequenced text injection state (main thread only).
@@ -181,9 +182,10 @@ private:
     void handlePipelineResults();
 
     [[nodiscard]] bool isPipelineBusy() const noexcept;
-    [[nodiscard]] std::string currentHudVisualStateName() const;
-    [[nodiscard]] LinuxHudSnapshot buildHudSnapshot() const;
+    [[nodiscard]] core::HudVisualState currentHudVisualState() const noexcept;
+    [[nodiscard]] std::string buildUiSnapshotJson() const;
     void publishHudState();
+    void handleUiAction(std::string_view actionId);
     void showUserError(std::string_view title, std::string_view message);
 
     void handleToggleListeningRequest();

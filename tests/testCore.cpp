@@ -22,6 +22,7 @@
 #include "core/interactionModel.hpp"
 #include "core/licenseInfo.hpp"
 #include "core/mistralClient.hpp"
+#include "core/uiSpec.hpp"
 #include "core/userConfig.hpp"
 #include "core/vadAudioBuffer.hpp"
 #include "core/versionInfo.hpp"
@@ -747,6 +748,116 @@ public:
     return expect(!badLoad.has_value(), "malformed config.json must return an error");
 }
 
+bool testUiSpecAndJsonSerialization() {
+    using namespace mesharet::core;
+
+    // 1. Listening HUD snapshot must contain 7 pills: Mic, V, C, E, T, i, Esc.
+    const HudSnapshot listeningHud = buildHudSnapshot(
+        HudVisualState::listeningFree, DictationMode::editorial, "Listening freely", true);
+    if (!expect(listeningHud.visible && listeningHud.pills.size() == 7U,
+                "listening HUD snapshot must expose 7 semantic pills")) {
+        return false;
+    }
+    if (!expect(!listeningHud.pills[0].isClickable() && listeningHud.pills[0].label == "Mic" &&
+                    listeningHud.pills[0].sizeHint == UiSizeHint::wide,
+                "first HUD pill must be the non-clickable wide Mic status indicator")) {
+        return false;
+    }
+    if (!expect(listeningHud.pills[3].label == "E" && listeningHud.pills[3].active &&
+                    listeningHud.pills[3].tone == UiTone::active,
+                "active mode pill must be marked active with semantic active tone")) {
+        return false;
+    }
+    for (const auto& pill : listeningHud.pills) {
+        if (pill.isClickable()) {
+            const auto parsed = parseUiAction(pill.actionId);
+            if (!expect(parsed.has_value(), "every clickable HUD pill actionId must parse cleanly")) {
+                return false;
+            }
+        }
+    }
+
+    // 2. Speech-ready and processing HUD snapshots update semantic tones & labels.
+    const HudSnapshot speechHud = buildHudSnapshot(
+        HudVisualState::speechReady, DictationMode::copyEdit, "Speech buffered", true);
+    if (!expect(speechHud.dotTone == UiTone::urgent && !speechHud.pills.empty() &&
+                    speechHud.pills[0].label == "Speech" &&
+                    speechHud.pills[0].tone == UiTone::attention,
+                "speechReady HUD must use urgent dot tone and attention Speech pill")) {
+        return false;
+    }
+
+    const HudSnapshot processingHud =
+        buildHudSnapshot(HudVisualState::processing, DictationMode::copyEdit, "Working", true);
+    if (!expect(processingHud.borderTone == UiTone::processing && !processingHud.pills.empty() &&
+                    processingHud.pills[0].label == "AI...",
+                "processing HUD must use processing border tone and AI... pill")) {
+        return false;
+    }
+
+    // 3. Clipboard alert HUD hides pills and uses attention tones.
+    const HudSnapshot alertHud =
+        buildHudSnapshot(HudVisualState::clipboardAlert, DictationMode::copyEdit, "Copied", true);
+    if (!expect(alertHud.pills.empty() && alertHud.borderTone == UiTone::attention,
+                "clipboardAlert HUD must hide pills and use attention border tone")) {
+        return false;
+    }
+
+    // 4. Tray menu spec must reflect stage, active mode, autostart, and valid action IDs.
+    const TrayMenuSpec trayMenu =
+        buildTrayMenuSpec(Stage::listening, DictationMode::commandLine, true);
+    bool sawListeningStopLabel = false;
+    bool sawCheckedCliMode = false;
+    bool sawCheckedAutostart = false;
+    int separatorCount = 0;
+    for (const auto& item : trayMenu.items) {
+        if (item.kind == TrayMenuItemKind::separator) {
+            ++separatorCount;
+            continue;
+        }
+        const auto parsed = parseUiAction(item.actionId);
+        if (!expect(parsed.has_value(), "every non-separator tray menu item must parse cleanly")) {
+            return false;
+        }
+        if (item.id == "toggleListening" && item.label.find("Stop Listening") != std::string::npos) {
+            sawListeningStopLabel = true;
+        }
+        if (item.kind == TrayMenuItemKind::radio && item.id == "mode.commandLine" && item.checked) {
+            sawCheckedCliMode = true;
+        }
+        if (item.kind == TrayMenuItemKind::toggle && item.id == "autostart" && item.checked) {
+            sawCheckedAutostart = true;
+        }
+    }
+    if (!expect(separatorCount == 2 && sawListeningStopLabel && sawCheckedCliMode &&
+                    sawCheckedAutostart,
+                "tray menu spec must include separators, Stop label, checked mode, and autostart")) {
+        return false;
+    }
+
+    // 5. About info spec must mirror core versionInfo and licenseInfo.
+    const AboutInfoSpec aboutInfo = buildAboutInfoSpec();
+    if (!expect(aboutInfo.version == versionInfo::version &&
+                    aboutInfo.displayName == licenseInfo::applicationDisplayName &&
+                    aboutInfo.copyright == licenseInfo::copyrightLine,
+                "AboutInfoSpec must mirror core versionInfo and licenseInfo")) {
+        return false;
+    }
+
+    // 6. JSON serialization for Linux D-Bus bridge must contain structured fields.
+    const DesktopUiSnapshot uiSnapshot =
+        buildDesktopUiSnapshot(Stage::listening, HudVisualState::speechReady,
+                               DictationMode::verbatim, "Speech ready", true, false, true, true);
+    const std::string uiJson = serializeDesktopUiSnapshotJson(uiSnapshot);
+    const std::string aboutJson = serializeAboutInfoJson(aboutInfo);
+    return expect(uiJson.find("\"trayMenu\"") != std::string::npos &&
+                      uiJson.find("\"pills\"") != std::string::npos &&
+                      uiJson.find("\"mode.select:verbatim\"") != std::string::npos &&
+                      uiJson.find("\"sizeHint\":\"compact\"") != std::string::npos &&
+                      aboutJson.find(std::string{versionInfo::version}) != std::string::npos,
+                  "serialized UI and About JSON must include expected structured fields");
+}
+
 } // namespace
 
 int main() {
@@ -779,6 +890,9 @@ int main() {
             return EXIT_FAILURE;
         }
         if (!testUserConfigAndApiKeyPrecedence()) {
+            return EXIT_FAILURE;
+        }
+        if (!testUiSpecAndJsonSerialization()) {
             return EXIT_FAILURE;
         }
         {

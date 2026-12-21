@@ -135,6 +135,8 @@ add_library(mesharetCore STATIC
     src/core/licenseInfo.cpp
     src/core/mistralClient.hpp
     src/core/mistralClient.cpp
+    src/core/uiSpec.hpp
+    src/core/uiSpec.cpp
     src/core/userConfig.hpp
     src/core/userConfig.cpp
     src/core/vadAudioBuffer.hpp

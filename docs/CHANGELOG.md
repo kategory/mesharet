@@ -26,6 +26,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Platform-Independent Declarative UI Spec (`src/core/uiSpec.hpp`, `src/core/uiSpec.cpp`, `src/core/interactionModel.hpp`, `src/core/interactionModel.cpp`)**:
+  - Moved Mini-HUD pill definitions (semantic tones, semantic size hints, labels, tooltips, and generic `actionId`s), system-tray context menu structure (`action`, `radio`, `toggle`, `separator`), and `AboutInfoSpec` metadata into `mesharetCore` as the single source of truth, with JSON serialization (`nlohmann/json`) for cross-process transport.
+  - Refactored `WindowsMiniHud` and `WindowsDesktopApp` to render HUD pills and tray menus generically from `core::HudSnapshot` / `core::TrayMenuSpec` and dispatch all clicks through `core::parseUiAction()`.
+  - Refactored `LinuxDbusBridge`, `LinuxDesktopApp`, and the GNOME Shell extension (`extension.js`, `stylesheet.css`) to exchange `GetUiSnapshot` / `UiSnapshotChanged` / `GetAboutInfo` JSON payloads and dispatch all HUD and tray actions via `InvokeAction(actionId)`, removing duplicated mode lists, hardcoded menu/pill definitions, and stale hardcoded version/copyright constants from `extension.js`.
+  - Added CTest unit tests (`testUiSpecAndJsonSerialization`) in `tests/testCore.cpp` and documented the design in `docs/DECISIONS.md` (ADR-013).
+
 ## [v0.3.2] - 2026-12-20
 
 ### Added
@@ -108,7 +115,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **Automated SemVer Release Workflow & README Version Badge (`scripts/bumpVersion.py`, `CMakeLists.txt`, `tests/testBumpVersion.py`, `.github/workflows/release.yml`, `README.md`)**:
-  - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]`) into `## [vX.Y.Z] - YYYY-MM-DD`, commit the release files (`Release vX.Y.Z`), create an annotated tag (`vX.Y.Z`), and push both the branch and tag to `origin`.
+  - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]
+
+### Changed
+- **Platform-Independent Declarative UI Spec (`src/core/uiSpec.hpp`, `src/core/uiSpec.cpp`, `src/core/interactionModel.hpp`, `src/core/interactionModel.cpp`)**:
+  - Moved Mini-HUD pill definitions (semantic tones, semantic size hints, labels, tooltips, and generic `actionId`s), system-tray context menu structure (`action`, `radio`, `toggle`, `separator`), and `AboutInfoSpec` metadata into `mesharetCore` as the single source of truth, with JSON serialization (`nlohmann/json`) for cross-process transport.
+  - Refactored `WindowsMiniHud` and `WindowsDesktopApp` to render HUD pills and tray menus generically from `core::HudSnapshot` / `core::TrayMenuSpec` and dispatch all clicks through `core::parseUiAction()`.
+  - Refactored `LinuxDbusBridge`, `LinuxDesktopApp`, and the GNOME Shell extension (`extension.js`, `stylesheet.css`) to exchange `GetUiSnapshot` / `UiSnapshotChanged` / `GetAboutInfo` JSON payloads and dispatch all HUD and tray actions via `InvokeAction(actionId)`, removing duplicated mode lists, hardcoded menu/pill definitions, and stale hardcoded version/copyright constants from `extension.js`.
+  - Added CTest unit tests (`testUiSpecAndJsonSerialization`) in `tests/testCore.cpp` and documented the design in `docs/DECISIONS.md` (ADR-013).`) into `## [vX.Y.Z] - YYYY-MM-DD`, commit the release files (`Release vX.Y.Z`), create an annotated tag (`vX.Y.Z`), and push both the branch and tag to `origin`.
   - Added GitHub Actions release workflow (`.github/workflows/release.yml`) that triggers on SemVer `vX.Y.Z` tags, extracts the matching section from `CHANGELOG.md` (with `--generate-notes` fallback), and publishes a GitHub Release automatically.
   - Added automated unit & Git integration tests (`tests/testBumpVersion.py`) registered in CTest as `testBumpVersion`.
   - Added automatic Shields.io GitHub tag version badge (Kategory Dark Blue `#1976E1`) and GPLv3 license badge to `README.md`.

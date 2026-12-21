@@ -29,17 +29,6 @@
 
 namespace mesharet::platform {
 
-struct LinuxHudSnapshot {
-    std::string stage{"idle"};
-    std::string hudState{"listeningFree"};
-    std::string modeId{"copyEdit"};
-    std::string modeBadge{"C - Copy Edit"};
-    std::string statusText{"Idle"};
-    bool hasSpeech{false};
-    bool processing{false};
-    bool hudVisible{false};
-};
-
 struct FocusedWindowInfo {
     std::uint32_t windowId{0};
     std::string wmClass;
@@ -54,16 +43,12 @@ struct LinuxConfigSnapshot {
 
 struct LinuxDbusCallbacks {
     std::function<void()> onToggleListening;
-    std::function<void()> onStopListening;
-    std::function<void()> onCycleMode;
-    std::function<void(std::string_view)> onSetMode;
-    std::function<void()> onQuit;
-    std::function<LinuxHudSnapshot()> onGetState;
+    std::function<void(std::string_view)> onInvokeAction;
+    std::function<std::string()> onGetUiSnapshotJson;
+    std::function<std::string()> onGetAboutInfoJson;
     std::function<LinuxConfigSnapshot()> onGetConfig;
     std::function<std::expected<void, std::string>(std::string_view)> onSetMistralApiKey;
     std::function<std::expected<void, std::string>()> onDeferApiKeyPrompt;
-    std::function<bool()> onGetAutostart;
-    std::function<std::expected<void, std::string>(bool)> onSetAutostart;
     std::function<void(bool)> onShellBridgeAvailabilityChanged;
     std::function<void(std::uint32_t, std::string_view)> onFocusChanged;
     std::function<void(bool)> onHudPointerStateChanged;
@@ -92,9 +77,10 @@ public:
     [[nodiscard]] int busTimeoutMs(int maxTimeoutMs) const noexcept;
     void processPending();
 
-    void emitStateChanged(const LinuxHudSnapshot& snapshot);
+    void emitUiSnapshotChanged(std::string_view snapshotJson);
     void emitNotification(std::string_view title, std::string_view body, bool isError);
     void emitConfigPromptRequested(std::string_view reason);
+    void emitAboutRequested();
 
     [[nodiscard]] bool hasShellBridge() const noexcept;
     [[nodiscard]] std::expected<std::optional<std::string>, std::string> getClipboardText();
@@ -111,16 +97,12 @@ private:
     void handleNameOwnerChanged(std::string_view name, std::string_view newOwner);
 
     static int methodToggleListening(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
-    static int methodStopListening(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
-    static int methodCycleMode(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
-    static int methodSetMode(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
-    static int methodQuit(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
-    static int methodGetState(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodInvokeAction(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodGetUiSnapshot(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodGetAboutInfo(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodGetConfig(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodSetMistralApiKey(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodDeferApiKeyPrompt(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
-    static int methodGetAutostart(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
-    static int methodSetAutostart(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodRegisterShellBridge(sd_bus_message* msg, void* userdata,
                                          sd_bus_error* retError);
     static int methodNotifyFocusChanged(sd_bus_message* msg, void* userdata,

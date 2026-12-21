@@ -62,18 +62,15 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
         return std::unexpected(formatSdBusError("Failed to connect to user Session D-Bus", result));
     }
 
-    static const std::array<sd_bus_vtable, 19> vtable = {{
+    static const std::array<sd_bus_vtable, 16> vtable = {{
         SD_BUS_VTABLE_START(0),
         SD_BUS_METHOD("ToggleListening", "", "", &LinuxDbusBridge::methodToggleListening,
                       SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_METHOD("StopListening", "", "", &LinuxDbusBridge::methodStopListening,
+        SD_BUS_METHOD("InvokeAction", "s", "", &LinuxDbusBridge::methodInvokeAction,
                       SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_METHOD("CycleMode", "", "", &LinuxDbusBridge::methodCycleMode,
+        SD_BUS_METHOD("GetUiSnapshot", "", "s", &LinuxDbusBridge::methodGetUiSnapshot,
                       SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_METHOD("SetMode", "s", "", &LinuxDbusBridge::methodSetMode,
-                      SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_METHOD("Quit", "", "", &LinuxDbusBridge::methodQuit, SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_METHOD("GetState", "", "sssssbbb", &LinuxDbusBridge::methodGetState,
+        SD_BUS_METHOD("GetAboutInfo", "", "s", &LinuxDbusBridge::methodGetAboutInfo,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("GetConfig", "", "ssb", &LinuxDbusBridge::methodGetConfig,
                       SD_BUS_VTABLE_UNPRIVILEGED),
@@ -81,19 +78,16 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("DeferApiKeyPrompt", "", "bs", &LinuxDbusBridge::methodDeferApiKeyPrompt,
                       SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_METHOD("GetAutostart", "", "b", &LinuxDbusBridge::methodGetAutostart,
-                      SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_METHOD("SetAutostart", "b", "bs", &LinuxDbusBridge::methodSetAutostart,
-                      SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("RegisterShellBridge", "s", "", &LinuxDbusBridge::methodRegisterShellBridge,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("NotifyFocusChanged", "us", "", &LinuxDbusBridge::methodNotifyFocusChanged,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("NotifyHudPointerState", "b", "",
                       &LinuxDbusBridge::methodNotifyHudPointerState, SD_BUS_VTABLE_UNPRIVILEGED),
-        SD_BUS_SIGNAL("StateChanged", "sssssbbb", 0),
+        SD_BUS_SIGNAL("UiSnapshotChanged", "s", 0),
         SD_BUS_SIGNAL("NotificationRequested", "ssb", 0),
         SD_BUS_SIGNAL("ConfigPromptRequested", "s", 0),
+        SD_BUS_SIGNAL("AboutRequested", "", 0),
         SD_BUS_VTABLE_END,
     }};
 
@@ -183,15 +177,13 @@ void LinuxDbusBridge::processPending() {
     (void)sd_bus_flush(bus);
 }
 
-void LinuxDbusBridge::emitStateChanged(const LinuxHudSnapshot& snapshot) {
+void LinuxDbusBridge::emitUiSnapshotChanged(std::string_view snapshotJson) {
     if (bus == nullptr) {
         return;
     }
-    (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "StateChanged", "sssssbbb",
-                             snapshot.stage.c_str(), snapshot.hudState.c_str(),
-                             snapshot.modeId.c_str(), snapshot.modeBadge.c_str(),
-                             snapshot.statusText.c_str(), snapshot.hasSpeech ? 1 : 0,
-                             snapshot.processing ? 1 : 0, snapshot.hudVisible ? 1 : 0);
+    const std::string jsonStr{snapshotJson};
+    (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "UiSnapshotChanged", "s",
+                             jsonStr.c_str());
     (void)sd_bus_flush(bus);
 }
 
@@ -214,6 +206,14 @@ void LinuxDbusBridge::emitConfigPromptRequested(std::string_view reason) {
     const std::string reasonStr{reason};
     (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "ConfigPromptRequested", "s",
                              reasonStr.c_str());
+    (void)sd_bus_flush(bus);
+}
+
+void LinuxDbusBridge::emitAboutRequested() {
+    if (bus == nullptr) {
+        return;
+    }
+    (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "AboutRequested", "");
     (void)sd_bus_flush(bus);
 }
 
@@ -370,57 +370,38 @@ int LinuxDbusBridge::methodToggleListening(sd_bus_message* msg, void* userdata,
     return sd_bus_reply_method_return(msg, "");
 }
 
-int LinuxDbusBridge::methodStopListening(sd_bus_message* msg, void* userdata,
-                                         sd_bus_error* /*retError*/) {
-    auto* self = static_cast<LinuxDbusBridge*>(userdata);
-    if (self != nullptr && self->dbusCallbacks.onStopListening) {
-        self->dbusCallbacks.onStopListening();
-    }
-    return sd_bus_reply_method_return(msg, "");
-}
-
-int LinuxDbusBridge::methodCycleMode(sd_bus_message* msg, void* userdata,
-                                     sd_bus_error* /*retError*/) {
-    auto* self = static_cast<LinuxDbusBridge*>(userdata);
-    if (self != nullptr && self->dbusCallbacks.onCycleMode) {
-        self->dbusCallbacks.onCycleMode();
-    }
-    return sd_bus_reply_method_return(msg, "");
-}
-
-int LinuxDbusBridge::methodSetMode(sd_bus_message* msg, void* userdata,
-                                   sd_bus_error* /*retError*/) {
-    const char* modeId = nullptr;
-    const int readResult = sd_bus_message_read(msg, "s", &modeId);
+int LinuxDbusBridge::methodInvokeAction(sd_bus_message* msg, void* userdata,
+                                        sd_bus_error* /*retError*/) {
+    const char* actionId = nullptr;
+    const int readResult = sd_bus_message_read(msg, "s", &actionId);
     if (readResult < 0) {
         return readResult;
     }
     auto* self = static_cast<LinuxDbusBridge*>(userdata);
-    if (self != nullptr && modeId != nullptr && self->dbusCallbacks.onSetMode) {
-        self->dbusCallbacks.onSetMode(modeId);
+    if (self != nullptr && actionId != nullptr && self->dbusCallbacks.onInvokeAction) {
+        self->dbusCallbacks.onInvokeAction(actionId);
     }
     return sd_bus_reply_method_return(msg, "");
 }
 
-int LinuxDbusBridge::methodQuit(sd_bus_message* msg, void* userdata, sd_bus_error* /*retError*/) {
+int LinuxDbusBridge::methodGetUiSnapshot(sd_bus_message* msg, void* userdata,
+                                         sd_bus_error* /*retError*/) {
     auto* self = static_cast<LinuxDbusBridge*>(userdata);
-    if (self != nullptr && self->dbusCallbacks.onQuit) {
-        self->dbusCallbacks.onQuit();
+    std::string snapshotJson = "{}";
+    if (self != nullptr && self->dbusCallbacks.onGetUiSnapshotJson) {
+        snapshotJson = self->dbusCallbacks.onGetUiSnapshotJson();
     }
-    return sd_bus_reply_method_return(msg, "");
+    return sd_bus_reply_method_return(msg, "s", snapshotJson.c_str());
 }
 
-int LinuxDbusBridge::methodGetState(sd_bus_message* msg, void* userdata,
-                                    sd_bus_error* /*retError*/) {
+int LinuxDbusBridge::methodGetAboutInfo(sd_bus_message* msg, void* userdata,
+                                        sd_bus_error* /*retError*/) {
     auto* self = static_cast<LinuxDbusBridge*>(userdata);
-    LinuxHudSnapshot snapshot;
-    if (self != nullptr && self->dbusCallbacks.onGetState) {
-        snapshot = self->dbusCallbacks.onGetState();
+    std::string aboutJson = "{}";
+    if (self != nullptr && self->dbusCallbacks.onGetAboutInfoJson) {
+        aboutJson = self->dbusCallbacks.onGetAboutInfoJson();
     }
-    return sd_bus_reply_method_return(
-        msg, "sssssbbb", snapshot.stage.c_str(), snapshot.hudState.c_str(), snapshot.modeId.c_str(),
-        snapshot.modeBadge.c_str(), snapshot.statusText.c_str(), snapshot.hasSpeech ? 1 : 0,
-        snapshot.processing ? 1 : 0, snapshot.hudVisible ? 1 : 0);
+    return sd_bus_reply_method_return(msg, "s", aboutJson.c_str());
 }
 
 int LinuxDbusBridge::methodGetConfig(sd_bus_message* msg, void* userdata,
@@ -464,36 +445,6 @@ int LinuxDbusBridge::methodDeferApiKeyPrompt(sd_bus_message* msg, void* userdata
         return sd_bus_reply_method_return(msg, "bs", 0, "Configuration handler unavailable.");
     }
     const auto result = self->dbusCallbacks.onDeferApiKeyPrompt();
-    if (!result) {
-        return sd_bus_reply_method_return(msg, "bs", 0, result.error().c_str());
-    }
-    return sd_bus_reply_method_return(msg, "bs", 1, "");
-}
-
-int LinuxDbusBridge::methodGetAutostart(sd_bus_message* msg, void* userdata,
-                                        sd_bus_error* /*retError*/) {
-    auto* self = static_cast<LinuxDbusBridge*>(userdata);
-    bool enabled = false;
-    if (self != nullptr && self->dbusCallbacks.onGetAutostart) {
-        enabled = self->dbusCallbacks.onGetAutostart();
-    }
-    return sd_bus_reply_method_return(msg, "b", enabled ? 1 : 0);
-}
-
-int LinuxDbusBridge::methodSetAutostart(sd_bus_message* msg, void* userdata,
-                                        sd_bus_error* /*retError*/) {
-    int enabled = 0;
-    const int readResult = sd_bus_message_read(msg, "b", &enabled);
-    if (readResult < 0) {
-        return readResult;
-    }
-
-    auto* self = static_cast<LinuxDbusBridge*>(userdata);
-    if (self == nullptr || !self->dbusCallbacks.onSetAutostart) {
-        return sd_bus_reply_method_return(msg, "bs", 0, "Autostart handler unavailable.");
-    }
-
-    const auto result = self->dbusCallbacks.onSetAutostart(enabled != 0);
     if (!result) {
         return sd_bus_reply_method_return(msg, "bs", 0, result.error().c_str());
     }

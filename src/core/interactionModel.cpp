@@ -104,6 +104,20 @@ std::string_view dictationModeShortLabel(DictationMode mode) noexcept {
     return "C - Copy Edit";
 }
 
+std::string_view dictationModeMenuLabel(DictationMode mode) noexcept {
+    switch (mode) {
+        case DictationMode::verbatim:
+            return "Mode: Verbatim (V) - Voxtral STT only";
+        case DictationMode::copyEdit:
+            return "Mode: Copy Edit (C) - Grammar & cleanup";
+        case DictationMode::editorial:
+            return "Mode: Editorial (E) - Rewrite & fact-check";
+        case DictationMode::commandLine:
+            return "Mode: Command Line (T) - Linux Bash (Enter held)";
+    }
+    return "Mode: Copy Edit (C) - Grammar & cleanup";
+}
+
 std::string_view dictationModeTooltip(DictationMode mode) noexcept {
     switch (mode) {
         case DictationMode::verbatim:
