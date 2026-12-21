@@ -94,6 +94,9 @@ Everything that is part of the shipped **mesharet** application — regardless o
 
 ## 4. Tech Stack, Architecture & Testing
 
+* **Architectural Quality Axiom (Decoupling & Single Source of Truth):**
+  * **Degree of Decoupling:** A primary quality measure for Mesharet is how localized changes are. Software is well-structured when a bug fix or feature addition can be made quickly by touching only very few source files; it is poorly structured when a small logical change forces edits across many files or platform adapters. Whenever evaluating architectural alternatives, explicitly weigh how well each option improves decoupling.
+  * **Single Source of Truth (Corollary):** Never duplicate domain or UI-specification data (such as mode definitions, HUD controls, menu structures, or application metadata) across multiple modules or platforms. Every piece of information must have one authoritative owner in `src/core/`, with platform adapters consuming it rather than hardcoding parallel copies.
 * **Language Standard:** C++23 (`CMAKE_CXX_STANDARD 23`, `CMAKE_CXX_STANDARD_REQUIRED ON`, `CMAKE_CXX_EXTENSIONS OFF`).
 * **Build System:** Target-based CMake (>= 3.25) with **Ninja** and `CMakePresets.json` (version 6).
 * **Compilers:**
