@@ -19,18 +19,17 @@
 #include "core/aiConfig.hpp"
 
 #include "core/embeddedPrompts.hpp"
+#include "core/modelCatalog.hpp"
 #include "core/userConfig.hpp"
 
 #include <cctype>
+#include <format>
+#include <stdexcept>
 #include <string>
 
 namespace mesharet::core {
 
 namespace {
-
-constexpr std::string_view defaultTranscriptionModel = "voxtral-mini-transcribe-3-0";
-constexpr std::string_view defaultFastRevisionModel = "mistral-small-2603";
-constexpr std::string_view defaultEditorialRevisionModel = "mistral-large-4-0";
 
 [[nodiscard]] std::vector<std::string> defaultBashContextBiasTerms() {
     return {
@@ -68,40 +67,50 @@ constexpr std::string_view defaultEditorialRevisionModel = "mistral-large-4-0";
 
 } // namespace
 
+ModelPair makeModelPairFromCatalog(std::string_view transcriptionCatalogId,
+                                   std::string_view revisionCatalogId) {
+    const auto stt = resolveCatalogModel(transcriptionCatalogId);
+    if (!stt) {
+        throw std::logic_error(stt.error());
+    }
+
+    ModelPair pair{
+        .transcriptionCatalogId = stt->id,
+        .transcriptionModel = stt->providerModelId,
+        .revisionCatalogId = {},
+        .revisionModel = {},
+        .reasoningEffort = {},
+    };
+
+    if (!revisionCatalogId.empty()) {
+        const auto llm = resolveCatalogModel(revisionCatalogId);
+        if (!llm) {
+            throw std::logic_error(llm.error());
+        }
+        pair.revisionCatalogId = llm->id;
+        pair.revisionModel = llm->providerModelId;
+        pair.reasoningEffort = llm->reasoningEffort;
+    }
+
+    return pair;
+}
+
 std::vector<ModeProfile> defaultModeProfiles() {
     return {
-        makeBuiltInProfile(
-            DictationMode::verbatim, false,
-            ModelPair{
-                .transcriptionModel = std::string{defaultTranscriptionModel},
-                .revisionModel = {},
-                .reasoningEffort = {},
-            },
-            {}),
-        makeBuiltInProfile(
-            DictationMode::copyEdit, true,
-            ModelPair{
-                .transcriptionModel = std::string{defaultTranscriptionModel},
-                .revisionModel = std::string{defaultFastRevisionModel},
-                .reasoningEffort = "none",
-            },
-            embeddedPrompts::copyEditSystemPrompt),
-        makeBuiltInProfile(
-            DictationMode::editorial, true,
-            ModelPair{
-                .transcriptionModel = std::string{defaultTranscriptionModel},
-                .revisionModel = std::string{defaultEditorialRevisionModel},
-                .reasoningEffort = "low",
-            },
-            embeddedPrompts::editorialSystemPrompt),
-        makeBuiltInProfile(
-            DictationMode::commandLine, true,
-            ModelPair{
-                .transcriptionModel = std::string{defaultTranscriptionModel},
-                .revisionModel = std::string{defaultFastRevisionModel},
-                .reasoningEffort = "none",
-            },
-            embeddedPrompts::commandLineSystemPrompt, defaultBashContextBiasTerms()),
+        makeBuiltInProfile(DictationMode::verbatim, false,
+                           makeModelPairFromCatalog(catalogModelIds::standardTranscription), {}),
+        makeBuiltInProfile(DictationMode::copyEdit, true,
+                           makeModelPairFromCatalog(catalogModelIds::standardTranscription,
+                                                    catalogModelIds::standardRevision),
+                           embeddedPrompts::copyEditSystemPrompt),
+        makeBuiltInProfile(DictationMode::editorial, true,
+                           makeModelPairFromCatalog(catalogModelIds::standardTranscription,
+                                                    catalogModelIds::editorialRevision),
+                           embeddedPrompts::editorialSystemPrompt),
+        makeBuiltInProfile(DictationMode::commandLine, true,
+                           makeModelPairFromCatalog(catalogModelIds::standardTranscription,
+                                                    catalogModelIds::standardRevision),
+                           embeddedPrompts::commandLineSystemPrompt, defaultBashContextBiasTerms()),
     };
 }
 
@@ -181,16 +190,107 @@ ModeProfile defaultPromptifyProfile() {
         .tooltip = {},
         .useRevisionLlm = true,
         .passEnterThrough = false,
-        .models =
-            ModelPair{
-                .transcriptionModel = std::string{defaultTranscriptionModel},
-                .revisionModel = std::string{defaultFastRevisionModel},
-                .reasoningEffort = "none",
-            },
+        .models = makeModelPairFromCatalog(catalogModelIds::standardTranscription,
+                                           catalogModelIds::standardRevision),
         .language = {},
         .contextBiasTerms = {},
         .systemPrompt = std::string{embeddedPrompts::promptifySystemPrompt},
     };
+}
+
+std::string formatModelsDocumentationMarkdown() {
+    std::string md;
+    md.reserve(4096);
+    md.append(
+        "<!--\n"
+        "    Copyright (C) 2026 Jörg Kunze\n"
+        "    SPDX-License-Identifier: GPL-3.0-or-later\n"
+        "\n"
+        "    This file is part of Mesharet.\n"
+        "\n"
+        "    Mesharet is free software: you can redistribute it and/or modify\n"
+        "    it under the terms of the GNU General Public License as published by\n"
+        "    the Free Software Foundation, either version 3 of the License, or\n"
+        "    (at your option) any later version.\n"
+        "\n"
+        "    Mesharet is distributed in the hope that it will be useful,\n"
+        "    but WITHOUT ANY WARRANTY; without even the implied warranty of\n"
+        "    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n"
+        "    GNU General Public License for more details.\n"
+        "\n"
+        "    You should have received a copy of the GNU General Public License\n"
+        "    along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.\n"
+        "-->\n"
+        "\n"
+        "<!--\n"
+        "    AUTO-GENERATED FILE - DO NOT EDIT MANUALLY.\n"
+        "    Source of truth: src/core/modelCatalog.cpp and src/core/aiConfig.cpp\n"
+        "    Regenerate via: cmake --build --preset <preset> --target updateModelsDoc\n"
+        "-->\n"
+        "\n"
+        "# Mesharet Built-In Model Catalog\n"
+        "\n"
+        "This reference is generated directly from Mesharet's built-in C++23 Model Catalog "
+        "(`src/core/modelCatalog.cpp`) and mode registry (`src/core/aiConfig.cpp`). "
+        "Run `mesharet-cli --models` at any time to inspect the active model assignments from the "
+        "command line.\n"
+        "\n"
+        "## 1. Catalog Entries\n"
+        "\n"
+        "| Catalog ID | Role | Provider | Provider Model ID | Default `reasoning_effort` | "
+        "Requires API Key | Description |\n"
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n");
+
+    for (const auto& entry : builtInModelCatalog()) {
+        const std::string reasoningDisplay =
+            entry.reasoningEffort.empty() ? "—" : std::format("`{}`", entry.reasoningEffort);
+        const std::string apiKeyDisplay = entry.requiresApiKey ? "Yes" : "No";
+        md.append(std::format("| `{}` | {} | {} | `{}` | {} | {} | {} |\n", entry.id,
+                              modelRoleLabel(entry.role), entry.provider, entry.providerModelId,
+                              reasoningDisplay, apiKeyDisplay, entry.description));
+    }
+
+    md.append(
+        "\n"
+        "## 2. Built-In Mode Assignments\n"
+        "\n"
+        "| Mode | Key | Transcription (`STT`) | Revision (`LLM`) | `reasoning_effort` | "
+        "`Enter` Behavior |\n"
+        "| :--- | :--- | :--- | :--- | :--- | :--- |\n");
+
+    const auto appendModeRow = [&md](const ModeProfile& profile, std::string_view enterBehavior) {
+        const std::string keyDisplay =
+            profile.key.empty() ? "—" : std::format("`{}`", profile.key);
+        const std::string sttDisplay = std::format("`{}` (`{}`)",
+                                                   profile.models.transcriptionCatalogId,
+                                                   profile.models.transcriptionModel);
+        const std::string llmDisplay =
+            profile.useRevisionLlm
+                ? std::format("`{}` (`{}`)", profile.models.revisionCatalogId,
+                              profile.models.revisionModel)
+                : "*(none — STT only)*";
+        const std::string reasoningDisplay =
+            (profile.useRevisionLlm && !profile.models.reasoningEffort.empty())
+                ? std::format("`{}`", profile.models.reasoningEffort)
+                : "—";
+        md.append(std::format("| **{}** | {} | {} | {} | {} | {} |\n", profile.label, keyDisplay,
+                              sttDisplay, llmDisplay, reasoningDisplay, enterBehavior));
+    };
+
+    for (const auto& profile : defaultModeProfiles()) {
+        const std::string_view enterBehavior =
+            profile.passEnterThrough ? "Passes `Enter` through" : "Held back (review before run)";
+        appendModeRow(profile, enterBehavior);
+    }
+    appendModeRow(defaultPromptifyProfile(), "Internal (`Ctx` prompt distillation)");
+
+    md.append(
+        "\n"
+        "---\n"
+        "\n"
+        "*Back to the [Mesharet User Manual](manual.md).*\n");
+
+    return md;
 }
 
 std::string buildRevisionUserMessage(std::string_view rawTranscript) {

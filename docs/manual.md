@@ -73,12 +73,14 @@ While in Stage 1, Mesharet seamlessly combines **speaking**, **manual typing**, 
 
 Click **`V`**, **`C`**, **`E`**, or **`T`** directly on the Mini-HUD (hover over any button for its full description), pick a mode from the tray menu, or press **`Left Alt + V / C / E / T`** (Linux Wayland; bound strictly to **Left Alt** so `AltGr` characters such as `@`, `{`, `}`, `\`, and `€` on German and international keyboard layouts are never affected). You can switch modes **on the fly** at any time—even while an utterance is already buffered before pressing a commit key:
 
-| Button | Mode | Pipeline | Intended Use |
+| Button | Mode | Catalog Pipeline | Intended Use |
 | :--- | :--- | :--- | :--- |
-| **`V`** | **Verbatim** | Voxtral 3 STT only *(no LLM)* | Fastest raw transcription with zero editorial changes. |
-| **`C`** | **Copy Edit** *(default)* | Voxtral 3 STT + Mistral Small 4 | Everyday writing: fixes spelling, capitalization, punctuation (omits trailing `.` on non-sentence fragments/list items), grammar, duplicate words, and obvious hesitation fillers (`uh`, `um`, `äh`, `you know`) while keeping your natural tone and formality. |
-| **`E`** | **Editorial** | Voxtral 3 STT + Mistral Large 4 | Deep rewriting, restructuring, **spoken inline meta-instructions**, and **fact-checking / knowledge lookup**. |
-| **`T`** | **Command Line** | Voxtral 3 STT *(with Bash `context_bias`)* + Mistral Small 4 | **Linux Bash syntax only** (Linux/Unix terminals & MSYS2/Git Bash). `Enter` inserts the command **without executing it** so you can review before running. |
+| **`V`** | **Verbatim** | `standardTranscription` only *(no LLM)* | Fastest raw transcription with zero editorial changes. |
+| **`C`** | **Copy Edit** *(default)* | `standardTranscription` + `standardRevision` | Everyday writing: fixes spelling, capitalization, punctuation (omits trailing `.` on non-sentence fragments/list items), grammar, duplicate words, and obvious hesitation fillers (`uh`, `um`, `äh`, `you know`) while keeping your natural tone and formality. |
+| **`E`** | **Editorial** | `standardTranscription` + `editorialRevision` | Deep rewriting, restructuring, **spoken inline meta-instructions**, and **fact-checking / knowledge lookup**. |
+| **`T`** | **Command Line** | `standardTranscription` *(with Bash `context_bias`)* + `standardRevision` | **Linux Bash syntax only** (Linux/Unix terminals & MSYS2/Git Bash). `Enter` inserts the command **without executing it** so you can review before running. |
+
+For the exact provider model identifiers and default parameters mapped to each catalog entry, see the auto-generated [Model Catalog](models.md) or run `mesharet-cli --models`.
 
 ### Using Spoken Meta-Instructions in Editorial (`E`) Mode
 

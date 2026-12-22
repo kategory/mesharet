@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// Copyright (C) 2026 Jörg Kunze
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // This file is part of Mesharet.
@@ -19,6 +19,7 @@
 #pragma once
 
 #include "core/interactionModel.hpp"
+#include "core/modelCatalog.hpp"
 #include "core/userConfig.hpp"
 
 #include <expected>
@@ -30,12 +31,18 @@
 namespace mesharet::core {
 
 // Each dictation mode always pairs an audio transcription model with an optional revision LLM.
-// Future versions will allow overriding model pairs and adding custom modes via config.json.
+// Catalog IDs reference entries in builtInModelCatalog(); resolved provider strings are populated
+// from the catalog so modes never hardcode provider model identifiers.
 struct ModelPair {
-    std::string transcriptionModel{"voxtral-mini-transcribe-3-0"};
+    std::string transcriptionCatalogId{};
+    std::string transcriptionModel{};
+    std::string revisionCatalogId{};
     std::string revisionModel{};
     std::string reasoningEffort{};
 };
+
+[[nodiscard]] ModelPair makeModelPairFromCatalog(std::string_view transcriptionCatalogId,
+                                                 std::string_view revisionCatalogId = {});
 
 struct ApiSettings {
     std::string apiBaseUrl{"https://api.mistral.ai"};
@@ -86,6 +93,7 @@ struct PipelineConfig {
                                                     std::string_view adHocContextPrompt);
 [[nodiscard]] std::string buildRevisionUserMessage(std::string_view rawTranscript);
 [[nodiscard]] ModeProfile defaultPromptifyProfile();
+[[nodiscard]] std::string formatModelsDocumentationMarkdown();
 [[nodiscard]] std::expected<std::string, std::string> resolveMistralApiKey();
 [[nodiscard]] bool activeConfigRequiresApiKey(const PipelineConfig& config) noexcept;
 [[nodiscard]] bool shouldPromptForConfiguration(ConfigPromptTrigger trigger,

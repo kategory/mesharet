@@ -122,7 +122,7 @@ Mesharet targets **Windows 11**, **Linux (Wayland GUI)**, and **Linux CLI / Bash
 ### Context
 Moving from Milestone 2's simulated-speech prototype to live end-to-end dictation requires:
 1. Capturing microphone audio strictly in RAM (zero disk writes) on both Windows and Linux while preserving `hasSpeech == false` free-typing semantics without manual trigger hotkeys (`F9` / `Alt+S`).
-2. Calling Mistral's batch transcription (`voxtral-mini-transcribe-3-0`) and revision LLM (`mistral-small-2603`) over HTTPS without ever blocking Windows' `WH_KEYBOARD_LL` hook thread or losing spoken utterances during focus changes.
+2. Calling Mistral's batch transcription (`standardTranscription`) and revision LLM (`standardRevision`) over HTTPS without ever blocking Windows' `WH_KEYBOARD_LL` hook thread or losing spoken utterances during focus changes.
 3. Keeping external third-party headers out of the Git repository while guaranteeing deterministic, non-drifting builds.
 
 ### Alternatives Considered
@@ -147,7 +147,7 @@ Real-world dictation testing showed that separating `Proofread` and `Copy Edit` 
 
 ### Decision
 1. **Four Built-In Modes (`DictationMode`):** Consolidate to `Verbatim` (`V`, STT only, no LLM), `Copy Edit` (`C`, default — spelling/capitalization/punctuation/grammar + duplicate/obvious-filler removal preserving voice & formality), `Editorial` (`E` — substantive rewriting, inline spoken meta-instructions, and fact-checking), and `Command Line` (`T` — Linux Bash syntax only, `Enter` held back).
-2. **Per-Mode `ModelPair` & Data-Driven Registry (`core/aiConfig.{hpp,cpp}`):** Every mode carries its own `ModelPair` (`transcriptionModel`, `revisionModel`, `reasoningEffort`) inside `PipelineConfig::modes` (`std::vector<ModeProfile>`), pairing `voxtral-mini-transcribe-3-0` with `mistral-small-2603` (`reasoning_effort: "none"`) for `Copy Edit` & `Command Line` and `mistral-large-4-0` (`reasoning_effort: "low"`) for `Editorial`. This structure directly supports future per-mode `config.json` overrides and user-defined custom modes.
+2. **Per-Mode `ModelPair` & Data-Driven Registry (`core/aiConfig.{hpp,cpp}`):** Every mode carries its own `ModelPair` (`transcriptionCatalogId`, `revisionCatalogId`, plus resolved provider identifiers and `reasoningEffort`) inside `PipelineConfig::modes` (`std::vector<ModeProfile>`), pairing `standardTranscription` with `standardRevision` (`reasoning_effort: "none"`) for `Copy Edit` & `Command Line` and `editorialRevision` (`reasoning_effort: "low"`) for `Editorial`. This structure directly supports future per-mode `config.json` overrides and user-defined custom modes.
 3. **Human-Readable Markdown Prompts (`prompts/*.md`) Embedded at Build Time:** Author system prompts as formatted Markdown files (`prompts/copyEdit.md`, `prompts/editorial.md`, `prompts/commandLine.md`) and embed them via pure CMake (`cmake/embedPrompts.cmake`) into `${CMAKE_BINARY_DIR}/generated/core/embeddedPrompts.hpp` (stripping each file's leading SPDX/GPL HTML comment block so license headers stay in source control without spending LLM tokens). Binaries remain self-contained and rebuild automatically when any prompt `.md` changes.
 4. **Compact HUD Mode Buttons (`V` `C` `E` `T`) with Hover Tooltips:** Both Windows (`WindowsMiniHud` using non-focus-stealing Win32 `TOOLTIPS_CLASSW`) and GNOME Shell (`extension.js` using a non-focus-stealing `St.Label` tooltip) expose direct single-click `V C E T` buttons with full descriptive tooltips on mouse hover.
 
@@ -303,3 +303,24 @@ HUD pills (`Mic`, `V`/`C`/`E`/`T`, `i`, `Esc`), tray context menu entries, and A
 
 ### Decision
 Adopt the declarative UI View-Model in `src/core/uiSpec` for the Mini-HUD, tray context menu, and About metadata across Windows and Linux, keeping native rendering and styling details strictly in `src/platform/`.
+
+---
+
+## ADR-014: Two-Level C++23 Model Catalog (`src/core/modelCatalog`) & Auto-Generated `docs/models.md`
+
+* **Date:** 2026-12-22
+* **Status:** Accepted
+
+### Context
+Concrete provider model identifiers previously appeared in multiple places (`src/core/aiConfig.hpp`, `src/core/aiConfig.cpp`, `tests/testCore.cpp`, `docs/manual.md`, and `docs/DECISIONS.md`). Upgrading a provider model version required hunting down and updating string literals across code, tests, and documentation—violating the Single Source of Truth axiom in `AGENTS.md`.
+
+### Alternatives Considered
+1. **Keep provider strings in an external JSON/TOML/script file inside `src/`:** Rejected for built-in defaults because adding a scripting runtime or parsing a bundled file at startup adds complexity and Android NDK asset-packaging friction, whereas C++23 aggregate structs are type-checked, zero-overhead, and already self-contained inside `mesharetCore`. (External user overrides continue to use JSON in `config.json` per ADR-011.)
+2. **Pure build-time template expansion (`manual.md.in` -> `dist/`):** Rejected because readers browsing `docs/manual.md` directly in Git or on GitHub would see raw placeholders instead of the actual catalog.
+3. **Two-Level Indirection in C++23 (`src/core/modelCatalog.{hpp,cpp}`) + Auto-Generated `docs/models.md` (Chosen):**
+   * **Level 1 (`src/core/modelCatalog.cpp`):** Sole authoritative table mapping Mesharet's internal catalog IDs (`standardTranscription`, `standardRevision`, `editorialRevision`) to concrete provider model strings and intrinsic defaults (`reasoningEffort`, `requiresApiKey`). Multiple catalog entries can share the same underlying provider model with different parameters.
+   * **Level 2 (`src/core/aiConfig.cpp`):** Modes (`Verbatim`, `Copy Edit`, `Editorial`, `Command Line`, `Promptify`) reference only internal catalog IDs via `makeModelPairFromCatalog()`, never concrete provider strings.
+   * **Documentation (`docs/models.md`):** Linked from `docs/manual.md` and generated deterministically (no volatile timestamps) by `mesharet-cli --write-models-md` via the `updateModelsDoc` CMake target. Verified against drift by the `testModelsDocUpToDate` CTest check and refreshed idempotently during `buildSystem/bumpVersion.py` only if changed.
+
+### Decision
+Adopt `src/core/modelCatalog.{hpp,cpp}` as the single source of truth for all concrete provider model identifiers, keep `docs/manual.md` and `docs/DECISIONS.md` free of concrete provider model names (while preserving historical release records in `docs/CHANGELOG.md`, `ChangeLog`, and `NEWS`), and maintain `docs/models.md` as a deterministic auto-generated reference verified by CTest.

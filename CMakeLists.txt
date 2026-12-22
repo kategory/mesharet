@@ -136,6 +136,8 @@ add_library(mesharetCore STATIC
     src/core/licenseInfo.cpp
     src/core/mistralClient.hpp
     src/core/mistralClient.cpp
+    src/core/modelCatalog.hpp
+    src/core/modelCatalog.cpp
     src/core/promptAmendment.hpp
     src/core/promptAmendment.cpp
     src/core/uiSpec.hpp
@@ -247,6 +249,14 @@ target_link_libraries(mesharet PRIVATE mesharetPlatform mesharetWarnings)
 add_executable(mesharet-cli src/app/mainCli.cpp)
 target_link_libraries(mesharet-cli PRIVATE mesharetPlatform mesharetWarnings)
 
+add_custom_target(updateModelsDoc
+    COMMAND $<TARGET_FILE:mesharet-cli> --write-models-md "${CMAKE_SOURCE_DIR}/docs/models.md"
+    DEPENDS mesharet-cli
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    COMMENT "Updating docs/models.md from built-in C++23 model catalog"
+    USES_TERMINAL
+)
+
 # ------------------------------------------------------------------------------
 # 5. Unit tests (CTest)
 # ------------------------------------------------------------------------------
@@ -255,6 +265,10 @@ if(mesharetBuildTests)
     add_executable(testCore tests/testCore.cpp)
     target_link_libraries(testCore PRIVATE mesharetCore mesharetWarnings)
     add_test(NAME testCore COMMAND testCore)
+    add_test(
+        NAME testModelsDocUpToDate
+        COMMAND $<TARGET_FILE:mesharet-cli> --check-models-md "${CMAKE_SOURCE_DIR}/docs/models.md"
+    )
 endif()
 
 # ------------------------------------------------------------------------------
@@ -486,21 +500,27 @@ if(Python3_FOUND)
     endif()
 
     add_custom_target(releasePatch
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" patch
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py"
+            --mesharet-cli "$<TARGET_FILE:mesharet-cli>" patch
+        DEPENDS mesharet-cli
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping patch version, rotating docs/TODO.md, docs/CHANGELOG.md & NEWS, updating ChangeLog, tagging, and pushing"
+        COMMENT "Bumping patch version, rotating docs/TODO.md, docs/CHANGELOG.md & NEWS, updating ChangeLog & docs/models.md, tagging, and pushing"
         USES_TERMINAL
     )
     add_custom_target(releaseMinor
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" minor
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py"
+            --mesharet-cli "$<TARGET_FILE:mesharet-cli>" minor
+        DEPENDS mesharet-cli
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping minor version, rotating docs/TODO.md, docs/CHANGELOG.md & NEWS, updating ChangeLog, tagging, and pushing"
+        COMMENT "Bumping minor version, rotating docs/TODO.md, docs/CHANGELOG.md & NEWS, updating ChangeLog & docs/models.md, tagging, and pushing"
         USES_TERMINAL
     )
     add_custom_target(releaseMajor
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py" major
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/buildSystem/bumpVersion.py"
+            --mesharet-cli "$<TARGET_FILE:mesharet-cli>" major
+        DEPENDS mesharet-cli
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        COMMENT "Bumping major version, rotating docs/TODO.md, docs/CHANGELOG.md & NEWS, updating ChangeLog, tagging, and pushing"
+        COMMENT "Bumping major version, rotating docs/TODO.md, docs/CHANGELOG.md & NEWS, updating ChangeLog & docs/models.md, tagging, and pushing"
         USES_TERMINAL
     )
 

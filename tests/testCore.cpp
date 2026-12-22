@@ -139,8 +139,34 @@ public:
 }
 
 [[nodiscard]] bool testAiConfigAndPrompts() {
+    using mesharet::core::builtInModelCatalog;
     using mesharet::core::DictationMode;
+    using mesharet::core::findCatalogModel;
+    using mesharet::core::formatModelsDocumentationMarkdown;
+    using mesharet::core::ModelRole;
     using mesharet::core::PipelineConfig;
+    using mesharet::core::resolveCatalogModel;
+    namespace catalogIds = mesharet::core::catalogModelIds;
+
+    const auto& catalog = builtInModelCatalog();
+    if (!expect(catalog.size() >= 3U, "built-in model catalog must define core model entries")) {
+        return false;
+    }
+
+    const auto sttEntry = resolveCatalogModel(catalogIds::standardTranscription);
+    const auto stdLlmEntry = resolveCatalogModel(catalogIds::standardRevision);
+    const auto edLlmEntry = resolveCatalogModel(catalogIds::editorialRevision);
+    if (!expect(sttEntry.has_value() && sttEntry->role == ModelRole::transcription &&
+                    !sttEntry->providerModelId.empty() && stdLlmEntry.has_value() &&
+                    stdLlmEntry->role == ModelRole::revision &&
+                    !stdLlmEntry->providerModelId.empty() && edLlmEntry.has_value() &&
+                    edLlmEntry->role == ModelRole::revision &&
+                    !edLlmEntry->providerModelId.empty() &&
+                    !findCatalogModel("nonExistentCatalogEntry").has_value() &&
+                    !resolveCatalogModel("nonExistentCatalogEntry").has_value(),
+                "model catalog lookups must resolve built-in entries and reject unknown IDs")) {
+        return false;
+    }
 
     const PipelineConfig config;
     if (!expect(config.allProfiles().size() == 4U,
@@ -152,36 +178,67 @@ public:
     const auto copyEditProfile = config.profileFor(DictationMode::copyEdit);
     const auto editorialProfile = config.profileFor(DictationMode::editorial);
     const auto cliProfile = config.profileFor(DictationMode::commandLine);
+    const auto promptifyProfile = mesharet::core::defaultPromptifyProfile();
 
     if (!expect(verbatimProfile.key == "V" && !verbatimProfile.useRevisionLlm &&
-                    verbatimProfile.models.transcriptionModel == "voxtral-mini-transcribe-3-0" &&
+                    verbatimProfile.models.transcriptionCatalogId ==
+                        catalogIds::standardTranscription &&
+                    verbatimProfile.models.transcriptionModel == sttEntry->providerModelId &&
+                    verbatimProfile.models.revisionCatalogId.empty() &&
                     verbatimProfile.models.revisionModel.empty(),
-                "Verbatim must use key V, Voxtral 3 STT, and no revision LLM")) {
+                "Verbatim must use key V, standardTranscription, and no revision LLM")) {
         return false;
     }
 
     if (!expect(copyEditProfile.key == "C" && copyEditProfile.useRevisionLlm &&
-                    copyEditProfile.models.transcriptionModel == "voxtral-mini-transcribe-3-0" &&
-                    copyEditProfile.models.revisionModel == "mistral-small-2603" &&
-                    copyEditProfile.models.reasoningEffort == "none",
-                "Copy Edit must pair Voxtral 3 with mistral-small-2603 (reasoning_effort=none)")) {
+                    copyEditProfile.models.transcriptionCatalogId ==
+                        catalogIds::standardTranscription &&
+                    copyEditProfile.models.transcriptionModel == sttEntry->providerModelId &&
+                    copyEditProfile.models.revisionCatalogId == catalogIds::standardRevision &&
+                    copyEditProfile.models.revisionModel == stdLlmEntry->providerModelId &&
+                    copyEditProfile.models.reasoningEffort == stdLlmEntry->reasoningEffort,
+                "Copy Edit must pair standardTranscription with standardRevision")) {
         return false;
     }
 
     if (!expect(editorialProfile.key == "E" && editorialProfile.useRevisionLlm &&
-                    editorialProfile.models.transcriptionModel == "voxtral-mini-transcribe-3-0" &&
-                    editorialProfile.models.revisionModel == "mistral-large-4-0" &&
-                    editorialProfile.models.reasoningEffort == "low",
-                "Editorial must pair Voxtral 3 with mistral-large-4-0 (reasoning_effort=low)")) {
+                    editorialProfile.models.transcriptionCatalogId ==
+                        catalogIds::standardTranscription &&
+                    editorialProfile.models.transcriptionModel == sttEntry->providerModelId &&
+                    editorialProfile.models.revisionCatalogId == catalogIds::editorialRevision &&
+                    editorialProfile.models.revisionModel == edLlmEntry->providerModelId &&
+                    editorialProfile.models.reasoningEffort == edLlmEntry->reasoningEffort,
+                "Editorial must pair standardTranscription with editorialRevision")) {
         return false;
     }
 
     if (!expect(cliProfile.key == "T" && cliProfile.useRevisionLlm &&
                     !cliProfile.passEnterThrough &&
-                    cliProfile.models.revisionModel == "mistral-small-2603" &&
+                    cliProfile.models.revisionCatalogId == catalogIds::standardRevision &&
+                    cliProfile.models.revisionModel == stdLlmEntry->providerModelId &&
                     !cliProfile.contextBiasTerms.empty(),
-                "Command Line must use key T, hold Enter, pair with mistral-small-2603, and carry "
+                "Command Line must use key T, hold Enter, pair with standardRevision, and carry "
                 "Bash context_bias terms")) {
+        return false;
+    }
+
+    if (!expect(promptifyProfile.useRevisionLlm &&
+                    promptifyProfile.models.transcriptionCatalogId ==
+                        catalogIds::standardTranscription &&
+                    promptifyProfile.models.revisionCatalogId == catalogIds::standardRevision,
+                "Promptify must pair standardTranscription with standardRevision")) {
+        return false;
+    }
+
+    const std::string generatedModelsMd = formatModelsDocumentationMarkdown();
+    if (!expect(generatedModelsMd.find(sttEntry->providerModelId) != std::string::npos &&
+                    generatedModelsMd.find(stdLlmEntry->providerModelId) != std::string::npos &&
+                    generatedModelsMd.find(edLlmEntry->providerModelId) != std::string::npos &&
+                    generatedModelsMd.find("standardTranscription") != std::string::npos &&
+                    generatedModelsMd.find("Promptify") != std::string::npos &&
+                    generatedModelsMd == formatModelsDocumentationMarkdown(),
+                "formatModelsDocumentationMarkdown must deterministically include all catalog "
+                "entries and mode assignments")) {
         return false;
     }
 
@@ -346,29 +403,44 @@ public:
         return false;
     }
 
-    // Copy Edit mode: calls STT + mistral-small-2603 with reasoning_effort = none.
+    const auto stdRevisionEntry =
+        mesharet::core::resolveCatalogModel(mesharet::core::catalogModelIds::standardRevision);
+    const auto editorialRevisionEntry =
+        mesharet::core::resolveCatalogModel(mesharet::core::catalogModelIds::editorialRevision);
+    if (!expect(stdRevisionEntry.has_value() && editorialRevisionEntry.has_value(),
+                "standardRevision and editorialRevision must resolve from catalog")) {
+        return false;
+    }
+
+    // Copy Edit mode: calls STT + standardRevision with its catalog reasoning_effort.
     const auto copyEditResult =
         client.processUtterance(wav, mesharet::core::DictationMode::copyEdit);
+    const std::string expectedStdModelJson =
+        std::string{R"("model":")"} + stdRevisionEntry->providerModelId + R"(")";
+    const std::string expectedStdReasoningJson =
+        std::string{R"("reasoning_effort":")"} + stdRevisionEntry->reasoningEffort + R"(")";
     if (!expect(copyEditResult.has_value() && copyEditResult->usedRevisionLlm &&
                     copyEditResult->rawTranscript == "hallo welt" &&
                     copyEditResult->finalText == "Hallo Welt!" && mockHttp.multipartCalls == 2 &&
                     mockHttp.jsonCalls == 1 &&
-                    mockHttp.lastJsonBody.find(R"("model":"mistral-small-2603")") !=
-                        std::string::npos &&
-                    mockHttp.lastJsonBody.find(R"("reasoning_effort":"none")") != std::string::npos,
-                "Copy Edit mode must call STT + Mistral Small 4 with reasoning_effort=none")) {
+                    mockHttp.lastJsonBody.find(expectedStdModelJson) != std::string::npos &&
+                    mockHttp.lastJsonBody.find(expectedStdReasoningJson) != std::string::npos,
+                "Copy Edit mode must call STT + standardRevision with catalog reasoning_effort")) {
         return false;
     }
 
-    // Editorial mode: calls STT + mistral-large-4-0 with reasoning_effort = low.
+    // Editorial mode: calls STT + editorialRevision with its catalog reasoning_effort.
     const auto editorialResult =
         client.processUtterance(wav, mesharet::core::DictationMode::editorial);
+    const std::string expectedEdModelJson =
+        std::string{R"("model":")"} + editorialRevisionEntry->providerModelId + R"(")";
+    const std::string expectedEdReasoningJson =
+        std::string{R"("reasoning_effort":")"} + editorialRevisionEntry->reasoningEffort + R"(")";
     if (!expect(editorialResult.has_value() && editorialResult->usedRevisionLlm &&
                     mockHttp.jsonCalls == 2 &&
-                    mockHttp.lastJsonBody.find(R"("model":"mistral-large-4-0")") !=
-                        std::string::npos &&
-                    mockHttp.lastJsonBody.find(R"("reasoning_effort":"low")") != std::string::npos,
-                "Editorial mode must call STT + Mistral Large 4 with reasoning_effort=low")) {
+                    mockHttp.lastJsonBody.find(expectedEdModelJson) != std::string::npos &&
+                    mockHttp.lastJsonBody.find(expectedEdReasoningJson) != std::string::npos,
+                "Editorial mode must call STT + editorialRevision with catalog reasoning_effort")) {
         return false;
     }
 

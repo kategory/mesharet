@@ -27,6 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Two-Level C++23 Model Catalog & Auto-Generated Model Reference (`src/core/modelCatalog.hpp/.cpp`, `src/core/aiConfig.hpp/.cpp`, `src/app/mainCli.cpp`, `docs/models.md`, `CMakeLists.txt`, `buildSystem/bumpVersion.py`)**:
+  - Added `src/core/modelCatalog.{hpp,cpp}` as the single source of truth mapping Mesharet's internal catalog IDs (`standardTranscription`, `standardRevision`, `editorialRevision`) to concrete provider model identifiers and intrinsic defaults (`reasoningEffort`, `requiresApiKey`).
+  - Refactored `src/core/aiConfig.{hpp,cpp}` (`defaultModeProfiles()`, `defaultPromptifyProfile()`, `makeModelPairFromCatalog()`) and `tests/testCore.cpp` so modes and tests reference catalog IDs rather than hardcoding provider model strings.
+  - Added deterministic Markdown generation (`formatModelsDocumentationMarkdown()`), `mesharet-cli` flags (`--export-models-md`, `--write-models-md <path>`, `--check-models-md <path>`), the `updateModelsDoc` CMake target, the `testModelsDocUpToDate` CTest drift check, and idempotent `docs/models.md` refresh in `buildSystem/bumpVersion.py` (only modifying and staging `docs/models.md` if out of date).
+  - Generated `docs/models.md`, linked it from `docs/manual.md`, removed concrete provider model names from `docs/manual.md` and `docs/DECISIONS.md`, and documented the architecture in ADR-014.
 - **Voice-Recordable Persistent Prompt Amendment (`src/core/promptAmendment.hpp/.cpp`, `src/prompts/promptify.md`, `src/core/uiSpec.hpp/.cpp`, `src/core/aiConfig.cpp`, `src/core/mistralClient.cpp`, `src/core/userConfig.cpp`)**:
   - Added a persistent, voice-recordable session context prompt ("Prompt Amendment") controlled via a new `Ctx` pill on the Mini-HUD (`neutral` when empty, `urgent` red while recording, `processing` blue/`...` while distilling, `attention` orange when active in modes C/E/T, and `attentionMuted` dimmed amber when Verbatim mode V is active).
   - Embedded the specialized `Promptify` system prompt (`src/prompts/promptify.md`) into `mesharetCore` and added `MistralClient::processPromptAmendment()` (Voxtral STT + Promptify LLM) and `<user_context>` system-prompt embedding in Copy Edit (C), Editorial (E), and Command Line (T) modes (strictly excluded in Verbatim mode V).
@@ -40,9 +45,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Refactored `WindowsMiniHud` and `WindowsDesktopApp` to render HUD pills and tray menus generically from `core::HudSnapshot` / `core::TrayMenuSpec` and dispatch all clicks through `core::parseUiAction()`.
   - Refactored `LinuxDbusBridge`, `LinuxDesktopApp`, and the GNOME Shell extension (`extension.js`, `stylesheet.css`) to exchange `GetUiSnapshot` / `UiSnapshotChanged` / `GetAboutInfo` JSON payloads and dispatch all HUD and tray actions via `InvokeAction(actionId)`, removing duplicated mode lists, hardcoded menu/pill definitions, and stale hardcoded version/copyright constants from `extension.js`.
   - Added CTest unit tests (`testUiSpecAndJsonSerialization`) in `tests/testCore.cpp` and documented the design in `docs/DECISIONS.md` (ADR-013).
-- **User Manual Consolidation & Spec Retirement (`docs/manual.md`, `docs/TODO.md`, `AGENTS.md`, removed `docs/mainIdeaSpecification.md`)**:
+- **User Manual Consolidation (`docs/manual.md`)**:
   - Consolidated all remaining up-to-date user-facing interaction details from `docs/mainIdeaSpecification.md` into `docs/manual.md` (new Chapter 8 covering Behavioral Isomorphism, deterministic spacing / no context reading, spreadsheet open-cell compatibility, and in-RAM audio capture with pre-roll & typing-click gate, plus refinements to Sections 1–3 for Mini-HUD position memory, same-window vs. cross-window safety-net behavior, on-the-fly mode switching, and Left Alt / `AltGr` safety).
-  - Moved remaining unimplemented ideas from `docs/mainIdeaSpecification.md` into `docs/TODO.md` (`### Ideas`), removed the file reference from `AGENTS.md`, and removed `docs/mainIdeaSpecification.md`.
 
 ## [v0.3.2] - 2026-12-20
 
@@ -129,6 +133,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]
 
 ### Added
+- **Two-Level C++23 Model Catalog & Auto-Generated Model Reference (`src/core/modelCatalog.hpp/.cpp`, `src/core/aiConfig.hpp/.cpp`, `src/app/mainCli.cpp`, `docs/models.md`, `CMakeLists.txt`, `buildSystem/bumpVersion.py`)**:
+  - Added `src/core/modelCatalog.{hpp,cpp}` as the single source of truth mapping Mesharet's internal catalog IDs (`standardTranscription`, `standardRevision`, `editorialRevision`) to concrete provider model identifiers and intrinsic defaults (`reasoningEffort`, `requiresApiKey`).
+  - Refactored `src/core/aiConfig.{hpp,cpp}` (`defaultModeProfiles()`, `defaultPromptifyProfile()`, `makeModelPairFromCatalog()`) and `tests/testCore.cpp` so modes and tests reference catalog IDs rather than hardcoding provider model strings.
+  - Added deterministic Markdown generation (`formatModelsDocumentationMarkdown()`), `mesharet-cli` flags (`--export-models-md`, `--write-models-md <path>`, `--check-models-md <path>`), the `updateModelsDoc` CMake target, the `testModelsDocUpToDate` CTest drift check, and idempotent `docs/models.md` refresh in `buildSystem/bumpVersion.py` (only modifying and staging `docs/models.md` if out of date).
+  - Generated `docs/models.md`, linked it from `docs/manual.md`, removed concrete provider model names from `docs/manual.md` and `docs/DECISIONS.md`, and documented the architecture in ADR-014.
 - **Voice-Recordable Persistent Prompt Amendment (`src/core/promptAmendment.hpp/.cpp`, `src/prompts/promptify.md`, `src/core/uiSpec.hpp/.cpp`, `src/core/aiConfig.cpp`, `src/core/mistralClient.cpp`, `src/core/userConfig.cpp`)**:
   - Added a persistent, voice-recordable session context prompt ("Prompt Amendment") controlled via a new `Ctx` pill on the Mini-HUD (`neutral` when empty, `urgent` red while recording, `processing` blue/`...` while distilling, `attention` orange when active in modes C/E/T, and `attentionMuted` dimmed amber when Verbatim mode V is active).
   - Embedded the specialized `Promptify` system prompt (`src/prompts/promptify.md`) into `mesharetCore` and added `MistralClient::processPromptAmendment()` (Voxtral STT + Promptify LLM) and `<user_context>` system-prompt embedding in Copy Edit (C), Editorial (E), and Command Line (T) modes (strictly excluded in Verbatim mode V).

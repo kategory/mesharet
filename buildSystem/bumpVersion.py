@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Jörg Kunze
+# Copyright (C) 2026 Jörg Kunze
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # This file is part of Mesharet.
@@ -299,12 +299,31 @@ def verifyGitTagUnused(repoRoot: Path, versionTag: str) -> None:
         raise ReleaseError(f"Git tag '{versionTag}' already exists.")
 
 
+def generateModelsDocIfAvailable(mesharetCli: Path | None, repoRoot: Path) -> str | None:
+    """Run mesharet-cli --export-models-md when available and return normalized LF Markdown."""
+    if mesharetCli is None or not mesharetCli.is_file():
+        return None
+    result = subprocess.run(
+        [str(mesharetCli), "--export-models-md"],
+        cwd=repoRoot,
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        details = (result.stderr or result.stdout or "").strip()
+        raise ReleaseError(f"Failed to export docs/models.md via {mesharetCli}:\n{details}")
+    return result.stdout.replace("\r\n", "\n")
+
+
 def performRelease(
     repoRoot: Path,
     bumpKind: str,
     dryRun: bool = False,
     noGit: bool = False,
     releaseDate: str | None = None,
+    mesharetCli: Path | None = None,
 ) -> str:
     """Execute the full release bump workflow and return the new version tag."""
     cmakePath = repoRoot / "CMakeLists.txt"
@@ -312,6 +331,7 @@ def performRelease(
     changelogPath = repoRoot / "docs" / "CHANGELOG.md"
     newsPath = repoRoot / "NEWS"
     gnuChangeLogPath = repoRoot / "ChangeLog"
+    modelsDocPath = repoRoot / "docs" / "models.md"
 
     for requiredPath in (cmakePath, tasksPath, changelogPath, newsPath, gnuChangeLogPath):
         if not requiredPath.is_file():
@@ -355,6 +375,16 @@ def performRelease(
     )
     updatedGnuChangeLog = changeLog.prependChangeLogEntries(gnuChangeLogContent, newChangeLogBlock)
 
+    generatedModelsDoc = generateModelsDocIfAvailable(mesharetCli, repoRoot)
+    modelsDocChanged = False
+    if generatedModelsDoc is not None:
+        existingModelsDoc = (
+            modelsDocPath.read_text(encoding="utf-8").replace("\r\n", "\n")
+            if modelsDocPath.is_file()
+            else None
+        )
+        modelsDocChanged = existingModelsDoc != generatedModelsDoc
+
     print(f"Mesharet release ({bumpKind}): v{currentVersion} -> {versionTag} ({today})")
 
     if dryRun:
@@ -367,12 +397,17 @@ def performRelease(
     newsPath.write_text(updatedNews, encoding="utf-8", newline="\n")
     gnuChangeLogPath.write_text(updatedGnuChangeLog, encoding="utf-8", newline="\n")
 
+    stagedFiles = ["CMakeLists.txt", "docs/TODO.md", "docs/CHANGELOG.md", "NEWS", "ChangeLog"]
+    if modelsDocChanged and generatedModelsDoc is not None:
+        modelsDocPath.write_text(generatedModelsDoc, encoding="utf-8", newline="\n")
+        stagedFiles.append("docs/models.md")
+
     if noGit:
-        print("Updated CMakeLists.txt, docs/TODO.md, docs/CHANGELOG.md, NEWS, and ChangeLog (Git operations skipped).")
+        print(f"Updated {', '.join(stagedFiles)} (Git operations skipped).")
         return versionTag
 
     releaseMessage = f"Release {versionTag}"
-    runGit(repoRoot, ["add", "CMakeLists.txt", "docs/TODO.md", "docs/CHANGELOG.md", "NEWS", "ChangeLog"])
+    runGit(repoRoot, ["add", *stagedFiles])
     runGit(repoRoot, ["commit", "-m", releaseMessage], captureOutput=False)
     runGit(repoRoot, ["tag", "-a", versionTag, "-m", releaseMessage], captureOutput=False)
 
@@ -410,6 +445,12 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parent.parent,
         help="Path to the Mesharet repository root.",
     )
+    parser.add_argument(
+        "--mesharet-cli",
+        type=Path,
+        default=None,
+        help="Optional path to built mesharet-cli binary used to refresh docs/models.md if out of date.",
+    )
     parsed = parser.parse_args(argv)
 
     try:
@@ -418,6 +459,7 @@ def main(argv: list[str] | None = None) -> int:
             bumpKind=parsed.bumpKind,
             dryRun=parsed.dry_run,
             noGit=parsed.no_git,
+            mesharetCli=parsed.mesharet_cli,
         )
     except ReleaseError as error:
         print(f"Error: {error}", file=sys.stderr)

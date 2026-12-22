@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Jörg Kunze
+// Copyright (C) 2026 Jörg Kunze
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // This file is part of Mesharet.
@@ -21,6 +21,7 @@
 #include "core/interactionModel.hpp"
 #include "core/licenseInfo.hpp"
 #include "core/mistralClient.hpp"
+#include "core/modelCatalog.hpp"
 #include "core/userConfig.hpp"
 #include "core/wavEncoder.hpp"
 #include "platform/audioCapture.hpp"
@@ -30,6 +31,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <mutex>
@@ -47,7 +49,10 @@ void printUsage() {
     std::println("Usage:");
     std::println("  mesharet-cli                                   Print greeting");
     std::println("  mesharet-cli --version                         Show version and license notice");
-    std::println("  mesharet-cli --models                          Show per-mode model pairs");
+    std::println("  mesharet-cli --models                          Show model catalog and per-mode pairs");
+    std::println("  mesharet-cli --export-models-md                Print generated docs/models.md to stdout");
+    std::println("  mesharet-cli --write-models-md <path>          Update models.md only if changed");
+    std::println("  mesharet-cli --check-models-md <path>          Verify models.md is up to date");
     std::println("  mesharet-cli --record [--mode <mode>] [--language <auto|en|de|...>]");
     std::println("  mesharet-cli --transcribe <file.wav> [--mode <mode>] [--language <code>]");
     std::println("  mesharet-cli --test-llm <text> [--mode <mode>] Test revision LLM on text");
@@ -90,6 +95,76 @@ readBinaryFile(const std::string& path) {
         return std::unexpected(std::string{"Failed to read file: "} + path);
     }
     return bytes;
+}
+
+[[nodiscard]] std::string normalizeLineEndingsToLf(std::string_view text) {
+    std::string normalized;
+    normalized.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n') {
+            continue;
+        }
+        normalized.push_back(text[i]);
+    }
+    return normalized;
+}
+
+[[nodiscard]] std::optional<std::string> readTextFileBinary(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        return std::nullopt;
+    }
+    std::string content((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    return normalizeLineEndingsToLf(content);
+}
+
+[[nodiscard]] int runWriteModelsMd(const std::filesystem::path& outputPath) {
+    const std::string generated = mesharet::core::formatModelsDocumentationMarkdown();
+    if (const auto existing = readTextFileBinary(outputPath);
+        existing.has_value() && *existing == generated) {
+        std::println("Already up to date: {}", outputPath.string());
+        return EXIT_SUCCESS;
+    }
+
+    if (outputPath.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(outputPath.parent_path(), ec);
+    }
+
+    std::ofstream output(outputPath, std::ios::binary | std::ios::trunc);
+    if (!output) {
+        std::println(stderr, "Error: Failed to open '{}' for writing.", outputPath.string());
+        return EXIT_FAILURE;
+    }
+    output.write(generated.data(), static_cast<std::streamsize>(generated.size()));
+    if (!output) {
+        std::println(stderr, "Error: Failed to write '{}'.", outputPath.string());
+        return EXIT_FAILURE;
+    }
+    std::println("Updated: {}", outputPath.string());
+    return EXIT_SUCCESS;
+}
+
+[[nodiscard]] int runCheckModelsMd(const std::filesystem::path& filePath) {
+    const std::string expected = mesharet::core::formatModelsDocumentationMarkdown();
+    const auto existing = readTextFileBinary(filePath);
+    if (!existing.has_value()) {
+        std::println(stderr,
+                     "FAIL: '{}' does not exist. Run: cmake --build --preset <preset> --target "
+                     "updateModelsDoc",
+                     filePath.string());
+        return EXIT_FAILURE;
+    }
+    if (*existing != expected) {
+        std::println(stderr,
+                     "FAIL: '{}' is out of date with src/core/modelCatalog.cpp / "
+                     "src/core/aiConfig.cpp. Run: cmake --build --preset <preset> --target "
+                     "updateModelsDoc",
+                     filePath.string());
+        return EXIT_FAILURE;
+    }
+    std::println("PASS: '{}' is up to date with the built-in model catalog.", filePath.string());
+    return EXIT_SUCCESS;
 }
 
 [[nodiscard]] mesharet::core::PipelineConfig
@@ -259,17 +334,46 @@ int main(int argc, char** argv) {
             if (arg == "--models") {
                 const mesharet::core::PipelineConfig config;
                 std::println("API base URL: {}", config.api.apiBaseUrl);
+                std::println("");
+                std::println("Built-in model catalog:");
+                for (const auto& entry : mesharet::core::builtInModelCatalog()) {
+                    if (!entry.reasoningEffort.empty()) {
+                        std::println("  {:22} [{}] {} -> {} (reasoning_effort={})", entry.id,
+                                     mesharet::core::modelRoleLabel(entry.role), entry.provider,
+                                     entry.providerModelId, entry.reasoningEffort);
+                    } else {
+                        std::println("  {:22} [{}] {} -> {}", entry.id,
+                                     mesharet::core::modelRoleLabel(entry.role), entry.provider,
+                                     entry.providerModelId);
+                    }
+                }
+                std::println("");
+                std::println("Mode assignments:");
                 for (const auto& profile : config.allProfiles()) {
                     if (profile.useRevisionLlm) {
-                        std::println("  [{}] {:13} STT={}, LLM={} (reasoning_effort={})",
-                                     profile.key, profile.label, profile.models.transcriptionModel,
-                                     profile.models.revisionModel, profile.models.reasoningEffort);
+                        std::println("  [{}] {:13} STT={} ({}), LLM={} ({}, reasoning_effort={})",
+                                     profile.key, profile.label,
+                                     profile.models.transcriptionCatalogId,
+                                     profile.models.transcriptionModel,
+                                     profile.models.revisionCatalogId, profile.models.revisionModel,
+                                     profile.models.reasoningEffort);
                     } else {
-                        std::println("  [{}] {:13} STT={}, LLM=none", profile.key, profile.label,
+                        std::println("  [{}] {:13} STT={} ({}), LLM=none", profile.key,
+                                     profile.label, profile.models.transcriptionCatalogId,
                                      profile.models.transcriptionModel);
                     }
                 }
                 return EXIT_SUCCESS;
+            }
+            if (arg == "--export-models-md") {
+                std::print("{}", mesharet::core::formatModelsDocumentationMarkdown());
+                return EXIT_SUCCESS;
+            }
+            if (arg == "--write-models-md" && index + 1 < argc) {
+                return runWriteModelsMd(argv[++index]);
+            }
+            if (arg == "--check-models-md" && index + 1 < argc) {
+                return runCheckModelsMd(argv[++index]);
             }
             if (arg == "--mode" && index + 1 < argc) {
                 mode = parseModeArg(argv[++index]);
