@@ -33,7 +33,7 @@ Mesharet uses a **2-Stage Model** so your keyboard and applications behave 100% 
   * No microphone capture and no keyboard hooks are active.
 * **Stage 1 — Active Listening (`Ctrl + Shift + H`):**
   * Press **`Ctrl + Shift + H`** (or left-click the tray icon) to start listening.
-  * The non-focus-stealing, freely draggable **Mini-HUD** appears near the bottom of the active monitor.
+  * The non-focus-stealing, freely draggable **Mini-HUD** appears near the bottom of the active monitor (and remembers its dragged position during the session without ever stealing focus when shown, clicked, or dragged).
   * Press **`Esc`** (or **`Ctrl + Shift + H`**, or click **`Esc`** on the Mini-HUD) at any time to stop listening and return to Stage 0.
 
 ---
@@ -61,14 +61,17 @@ While in Stage 1, Mesharet seamlessly combines **speaking**, **manual typing**, 
 
 ### Mouse Navigation & Focus-Change Safety Net
 
-* **Scrolling** and **clicking inside the same window** when no speech/AI job is pending are always allowed (ideal for jumping between spreadsheet cells).
-* If you **click elsewhere** while speech or an AI job is pending, or **switch to another window** (`Alt + Tab` / clicking another app), Mesharet **never types blindly into the wrong window**: it rescues the result safely to your **clipboard** and shows a brief HUD alert. Switching windows also exits Stage 1 automatically.
+* **Unobstructed mouse input:** Left-clicks are **never** swallowed or delayed, and scrolling with the mouse wheel is always allowed without interrupting Stage 1.
+* **Clicking inside the same window:**
+  * When no speech or AI job is pending (`hasSpeech == false`), clicking inside the same window keeps Stage 1 active—ideal for jumping between scattered spreadsheet cells (*click cell → speak → `Tab`/`Enter` → scroll → click next cell*).
+  * When speech or an AI job is pending, Mesharet cancels direct typing into the new click target, rescues the pending text safely to your **clipboard**, resets the speech buffer, and shows a brief HUD notice—while **staying in Stage 1**.
+* **Switching to another window (`Alt + Tab` or clicking another app):** Mesharet **never** types blindly into the new window; any pending speech/AI result is rescued to your **clipboard** with a brief HUD alert (~2.5 s), and Stage 1 **exits immediately** back to Stage 0.
 
 ---
 
 ## 3. Dictation Modes (`V` `C` `E` `T`)
 
-Click **`V`**, **`C`**, **`E`**, or **`T`** directly on the Mini-HUD (hover over any button for its full description), pick a mode from the tray menu, or press **`Left Alt + V / C / E / T`** (Linux Wayland):
+Click **`V`**, **`C`**, **`E`**, or **`T`** directly on the Mini-HUD (hover over any button for its full description), pick a mode from the tray menu, or press **`Left Alt + V / C / E / T`** (Linux Wayland; bound strictly to **Left Alt** so `AltGr` characters such as `@`, `{`, `}`, `\`, and `€` on German and international keyboard layouts are never affected). You can switch modes **on the fly** at any time—even while an utterance is already buffered before pressing a commit key:
 
 | Button | Mode | Pipeline | Intended Use |
 | :--- | :--- | :--- | :--- |
@@ -189,3 +192,28 @@ mesharet-cli --transcribe sample.wav --mode editorial
 # Test an LLM mode prompt directly on text
 mesharet-cli --test-llm "cp folder / file.cpp camel case target folder." --mode terminal
 ```
+
+---
+
+## 8. Interaction Principles & Practical Behavior
+
+Mesharet follows a few deliberate behavioral guarantees so that dictation stays fast, predictable, and safe across applications and operating systems:
+
+### Cross-Platform Consistency (Behavioral Isomorphism)
+The 2-Stage workflow, `hasSpeech` passthrough semantics, commit keys (`Space`, main & Numpad `Enter`, `Shift + Enter`, `Tab`, `↑ ↓ ← →`, `Backspace`, `Esc`), and focus-change safety net behave **identically** on **Windows 11** and **Linux (Wayland / GNOME)**—without relying on application-specific hacks.
+
+### Deterministic Spacing (No Screen or Cursor-Context Reading)
+* Mesharet **never** reads characters before or after your cursor (no accessibility-tree scraping, no clipboard probes) and **never** prepends a leading space automatically.
+* **`Space`** appends **exactly one trailing space**; **`Enter`**, **`Shift + Enter`**, **`Tab`**, and **Arrow keys** append **no** trailing space.
+* When typing manually (`hasSpeech == false`), you have 100% control over spacing—preventing corrupted paths, code, or identifiers (such as `abc.def`).
+
+### Spreadsheet Open-Cell Compatibility
+In spreadsheets (**Excel**, **LibreOffice Calc**, **Google Sheets**), text insertion opens active cell-edit mode automatically without pressing `F2` or using app detection:
+* Committing with **`Space`** leaves the cell open so you can immediately continue dictating or type manual text into the same cell.
+* Committing with **`Enter`**, **`Tab`**, or **Arrow keys** commits the cell cleanly and moves to the adjacent row or column.
+
+### In-RAM Audio Capture, Pre-Roll & Typing-Click Gate
+* While in Stage 1, microphone audio (16 kHz mono PCM) is buffered **exclusively in RAM** and is never written to disk.
+* A ~450 ms **pre-roll ring buffer** captures the beginning of your utterance before adaptive RMS Voice Activity Detection flips the HUD pill to **Orange (`Speech`)**, so initial syllables are not clipped.
+* Standard letter, number, and symbol keys pass straight through untouched, and manual typing briefly gates speech detection (~300 ms) so keyboard clicks are not accidentally treated as speech.
+* System and application shortcuts (`Ctrl`, `Alt`, `Win`/`Super` chords, `Alt + Tab`, `Alt + F4`, and media keys) are never intercepted.

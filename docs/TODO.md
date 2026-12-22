@@ -43,6 +43,13 @@
 - [ ] Use (configurable) context bias for transcribe
 - [ ] Use (configurable) prompt amendments for editorial LLM
 - [ ] Make the threshold for detecting silence as opposed to speech configurable
+- [ ] Configurable Double-Enter safety option (1st `Enter` inserts text only; 2nd `Enter` with empty speech buffer passes `Enter` through)
+- [ ] Configurable `Esc` clipboard-rescue option (optionally still process buffered speech and save safely to clipboard when exiting Stage 1)
+- [ ] Blocking mode option as an alternative to pipelining (pause microphone until the current utterance finishes processing and insertion)
+- [ ] Custom user-defined dictation mode profiles & configurable keybindings (custom name, shortcut label, system prompt, model choice, `Enter` pass-through vs. insert-only, and global/mode hotkeys)
+- [ ] Optional transcript history accessible from the tray menu
+- [ ] Gear icon on the Mini-HUD to open settings directly
+- [ ] Pure-mouse operation (optional commit bindings via extra mouse buttons `Mouse 4`/`Mouse 5` or Unix middle-click)
 
 ### Issues
 

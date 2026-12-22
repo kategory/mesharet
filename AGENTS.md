@@ -66,7 +66,7 @@ Everything that is part of the shipped **mesharet** application — regardless o
   * `src/prompts/` — Human-readable Markdown system prompts embedded into `mesharetCore` at build time.
 * **Outside `src/` (never shipped as application source):**
   * `buildSystem/` — Build, release, packaging, and signing automation (`buildSystem/cmake/` CMake helpers and Python 3 standard-library-only scripts: `bumpVersion.py`, `packageDist.py`, `signWindows.py` — never end-user target-machine scripts).
-  * `docs/` — Public documentation, manuals, and project records (`docs/CHANGELOG.md`, `docs/TODO.md`, `docs/THANKS`, `docs/DECISIONS.md`, `docs/SECURITY.md`, `docs/manual.md`, `docs/linuxSetup.md`, `docs/mainIdeaSpecification.md`).
+  * `docs/` — Public documentation, manuals, and project records (`docs/CHANGELOG.md`, `docs/TODO.md`, `docs/THANKS`, `docs/DECISIONS.md`, `docs/SECURITY.md`, `docs/manual.md`, `docs/linuxSetup.md`).
   * `tests/` — Automated C++ (`CTest`) and Python (`unittest`) test suites.
   * `.github/` — CI/CD workflows.
 

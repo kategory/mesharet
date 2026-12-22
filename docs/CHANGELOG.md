@@ -40,6 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Refactored `WindowsMiniHud` and `WindowsDesktopApp` to render HUD pills and tray menus generically from `core::HudSnapshot` / `core::TrayMenuSpec` and dispatch all clicks through `core::parseUiAction()`.
   - Refactored `LinuxDbusBridge`, `LinuxDesktopApp`, and the GNOME Shell extension (`extension.js`, `stylesheet.css`) to exchange `GetUiSnapshot` / `UiSnapshotChanged` / `GetAboutInfo` JSON payloads and dispatch all HUD and tray actions via `InvokeAction(actionId)`, removing duplicated mode lists, hardcoded menu/pill definitions, and stale hardcoded version/copyright constants from `extension.js`.
   - Added CTest unit tests (`testUiSpecAndJsonSerialization`) in `tests/testCore.cpp` and documented the design in `docs/DECISIONS.md` (ADR-013).
+- **User Manual Consolidation & Spec Retirement (`docs/manual.md`, `docs/TODO.md`, `AGENTS.md`, removed `docs/mainIdeaSpecification.md`)**:
+  - Consolidated all remaining up-to-date user-facing interaction details from `docs/mainIdeaSpecification.md` into `docs/manual.md` (new Chapter 8 covering Behavioral Isomorphism, deterministic spacing / no context reading, spreadsheet open-cell compatibility, and in-RAM audio capture with pre-roll & typing-click gate, plus refinements to Sections 1–3 for Mini-HUD position memory, same-window vs. cross-window safety-net behavior, on-the-fly mode switching, and Left Alt / `AltGr` safety).
+  - Moved remaining unimplemented ideas from `docs/mainIdeaSpecification.md` into `docs/TODO.md` (`### Ideas`), removed the file reference from `AGENTS.md`, and removed `docs/mainIdeaSpecification.md`.
 
 ## [v0.3.2] - 2026-12-20
 
