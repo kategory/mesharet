@@ -44,6 +44,7 @@ struct LinuxConfigSnapshot {
 struct LinuxDbusCallbacks {
     std::function<void()> onToggleListening;
     std::function<void(std::string_view)> onInvokeAction;
+    std::function<void(std::string_view, std::string_view)> onInvokeActionWithPayload;
     std::function<std::string()> onGetUiSnapshotJson;
     std::function<std::string()> onGetAboutInfoJson;
     std::function<LinuxConfigSnapshot()> onGetConfig;
@@ -81,6 +82,7 @@ public:
     void emitNotification(std::string_view title, std::string_view body, bool isError);
     void emitConfigPromptRequested(std::string_view reason);
     void emitAboutRequested();
+    void emitTextDialogRequested(std::string_view dialogJson);
 
     [[nodiscard]] bool hasShellBridge() const noexcept;
     [[nodiscard]] std::expected<std::optional<std::string>, std::string> getClipboardText();
@@ -98,6 +100,8 @@ private:
 
     static int methodToggleListening(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodInvokeAction(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
+    static int methodInvokeActionWithPayload(sd_bus_message* msg, void* userdata,
+                                             sd_bus_error* retError);
     static int methodGetUiSnapshot(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodGetAboutInfo(sd_bus_message* msg, void* userdata, sd_bus_error* retError);
     static int methodGetConfig(sd_bus_message* msg, void* userdata, sd_bus_error* retError);

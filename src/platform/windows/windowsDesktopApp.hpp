@@ -22,6 +22,7 @@
 #include "core/httpClient.hpp"
 #include "core/interactionModel.hpp"
 #include "core/mistralClient.hpp"
+#include "core/promptAmendment.hpp"
 #include "core/uiSpec.hpp"
 #include "core/vadAudioBuffer.hpp"
 #include "platform/audioCapture.hpp"
@@ -69,6 +70,7 @@ private:
     };
 
     struct PipelineJob {
+        bool isPromptAmendment{false};
         std::uint64_t generation{0};
         HWND__* targetWindowRoot{nullptr};
         core::DictationMode mode{core::DictationMode::copyEdit};
@@ -80,17 +82,20 @@ private:
     };
 
     struct PipelineCompletedResult {
+        bool isPromptAmendment{false};
         std::uint64_t generation{0};
         HWND__* targetWindowRoot{nullptr};
         bool appendTrailingSpace{false};
         core::FollowUpKey followUpKey{core::FollowUpKey::none};
         bool forceClipboardOnly{false};
         std::expected<core::DictationResult, std::string> result;
+        std::expected<std::string, std::string> promptResult;
     };
 
     core::InteractionController controller;
     core::PipelineConfig pipelineConfig;
     core::VadAudioBuffer vadBuffer;
+    core::PromptAmendmentController promptAmendment;
     std::unique_ptr<IAudioCapture> audioCapture;
     std::unique_ptr<core::IHttpClient> httpClient;
     std::shared_ptr<core::MistralClient> mistralClient;
@@ -109,6 +114,7 @@ private:
     bool ownsTrayIcon{false};
     bool aboutDialogOpen{false};
     bool configDialogOpen{false};
+    bool textEditDialogOpen{false};
     std::uint64_t lastWindowSwitchExitTickMs{0};
     std::uint64_t activeTargetGeneration{1};
     std::array<bool, 256> swallowedVirtualKeys{};
@@ -136,9 +142,12 @@ private:
     void updateTrayTooltip();
     void removeTrayIcon();
     void showTrayContextMenu();
-    void handleUiAction(std::string_view actionId);
+    void handleUiAction(std::string_view actionId, std::string_view payload = {});
     void drainPendingUiActions();
     void updateHud(bool showWindow, core::HudVisualState state, std::string_view statusText);
+    void showTextEditDialog(const core::TextEditDialogSpec& spec);
+    void syncPromptAmendmentToClient();
+    void enqueuePromptAmendmentJob(std::vector<std::int16_t> samples);
     bool showConfigDialog(ConfigPromptMode promptMode = ConfigPromptMode::manual);
     void handleToggleListeningRequest();
     void showAboutDialog();

@@ -85,6 +85,7 @@ struct PipelineConfig {
 [[nodiscard]] std::string buildRevisionSystemPrompt(const ModeProfile& profile,
                                                     std::string_view adHocContextPrompt);
 [[nodiscard]] std::string buildRevisionUserMessage(std::string_view rawTranscript);
+[[nodiscard]] ModeProfile defaultPromptifyProfile();
 [[nodiscard]] std::expected<std::string, std::string> resolveMistralApiKey();
 [[nodiscard]] bool activeConfigRequiresApiKey(const PipelineConfig& config) noexcept;
 [[nodiscard]] bool shouldPromptForConfiguration(ConfigPromptTrigger trigger,

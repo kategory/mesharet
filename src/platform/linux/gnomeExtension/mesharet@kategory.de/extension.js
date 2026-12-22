@@ -40,6 +40,10 @@ const DAEMON_IFACE_XML = `
         <method name="InvokeAction">
             <arg type="s" direction="in" name="actionId"/>
         </method>
+        <method name="InvokeActionWithPayload">
+            <arg type="s" direction="in" name="actionId"/>
+            <arg type="s" direction="in" name="payload"/>
+        </method>
         <method name="GetUiSnapshot">
             <arg type="s" direction="out" name="snapshotJson"/>
         </method>
@@ -82,6 +86,9 @@ const DAEMON_IFACE_XML = `
             <arg type="s" name="reason"/>
         </signal>
         <signal name="AboutRequested"/>
+        <signal name="TextDialogRequested">
+            <arg type="s" name="dialogJson"/>
+        </signal>
     </interface>
 </node>`;
 
@@ -115,6 +122,7 @@ export default class MesharetExtension extends Extension {
         this._notificationSigId = 0;
         this._configPromptSigId = 0;
         this._aboutRequestedSigId = 0;
+        this._textDialogRequestedSigId = 0;
         this._focusSignalId = 0;
         this._stageCaptureId = 0;
 
@@ -133,6 +141,7 @@ export default class MesharetExtension extends Extension {
         this._customHudPos = null;
         this._aboutDialog = null;
         this._configDialog = null;
+        this._textEditDialog = null;
 
         this._createPanelIndicator();
         this._createMiniHud();
@@ -180,6 +189,7 @@ export default class MesharetExtension extends Extension {
 
         this._stopHudDrag();
         this._closeConfigDialog();
+        this._closeTextEditDialog();
         this._closeAboutDialog();
         this._disconnectDaemonProxy();
 
@@ -728,6 +738,93 @@ export default class MesharetExtension extends Extension {
         dialog.open();
     }
 
+    _closeTextEditDialog() {
+        if (this._textEditDialog) {
+            this._textEditDialog.close();
+            this._textEditDialog.destroy();
+            this._textEditDialog = null;
+        }
+    }
+
+    _showTextEditDialog(dialogSpec) {
+        if (!dialogSpec) {
+            return;
+        }
+        this._closeTextEditDialog();
+
+        const dialog = new ModalDialog.ModalDialog({
+            styleClass: 'mesharet-text-dialog',
+            destroyOnClose: true,
+        });
+
+        const contentBox = new St.BoxLayout({
+            vertical: true,
+            style_class: 'mesharet-text-dialog-content',
+        });
+
+        const titleLabel = new St.Label({
+            text: dialogSpec.title ?? '',
+            style_class: 'mesharet-about-title',
+        });
+        contentBox.add_child(titleLabel);
+
+        if (dialogSpec.description) {
+            const descLabel = new St.Label({
+                text: dialogSpec.description,
+                style_class: 'mesharet-config-info',
+            });
+            descLabel.clutter_text.line_wrap = true;
+            contentBox.add_child(descLabel);
+        }
+
+        const textEntry = new St.Entry({
+            text: dialogSpec.text ?? '',
+            hint_text: dialogSpec.placeholder ?? '',
+            style_class: 'mesharet-text-dialog-entry',
+            can_focus: true,
+        });
+        textEntry.clutter_text.single_line_mode = false;
+        textEntry.clutter_text.line_wrap = true;
+        contentBox.add_child(textEntry);
+
+        dialog.contentLayout.add_child(contentBox);
+
+        const buttons = Array.isArray(dialogSpec.buttons) ? dialogSpec.buttons : [];
+        for (const btn of buttons) {
+            const buttonConfig = {
+                label: btn.label ?? 'OK',
+                action: () => {
+                    const editedText = textEntry.get_text() ?? '';
+                    dialog.close();
+                    if (btn.actionId) {
+                        if (btn.submitsText) {
+                            this._callDaemon('InvokeActionWithPayload', btn.actionId, editedText);
+                        } else {
+                            this._callDaemon('InvokeAction', btn.actionId);
+                        }
+                    }
+                },
+            };
+            if (btn.isDefault) {
+                buttonConfig.default = true;
+            }
+            if (btn.isCancel) {
+                buttonConfig.key = Clutter.KEY_Escape;
+            }
+            dialog.addButton(buttonConfig);
+        }
+
+        dialog.connect('closed', () => {
+            if (this._textEditDialog === dialog) {
+                this._textEditDialog = null;
+            }
+        });
+
+        this._textEditDialog = dialog;
+        dialog.open();
+        dialog.setInitialKeyFocus(textEntry);
+    }
+
     _startHudDrag(stageX, stageY) {
         if (!this._hud) {
             return;
@@ -877,6 +974,16 @@ export default class MesharetExtension extends Extension {
                         this._showAboutDialog();
                     }
                 );
+                this._textDialogRequestedSigId = proxy.connectSignal(
+                    'TextDialogRequested',
+                    (_proxy, _sender, [dialogJson]) => {
+                        try {
+                            this._showTextEditDialog(JSON.parse(dialogJson));
+                        } catch (_parseErr) {
+                            // Ignore malformed dialog payload.
+                        }
+                    }
+                );
 
                 const uniqueName = Gio.DBus.session.get_unique_name() ?? '';
                 proxy.RegisterShellBridgeRemote(uniqueName, () => {});
@@ -928,6 +1035,10 @@ export default class MesharetExtension extends Extension {
             if (this._aboutRequestedSigId) {
                 this._daemonProxy.disconnectSignal(this._aboutRequestedSigId);
                 this._aboutRequestedSigId = 0;
+            }
+            if (this._textDialogRequestedSigId) {
+                this._daemonProxy.disconnectSignal(this._textDialogRequestedSigId);
+                this._textDialogRequestedSigId = 0;
             }
             this._daemonProxy = null;
         }

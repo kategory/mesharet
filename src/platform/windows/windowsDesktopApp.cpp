@@ -429,6 +429,11 @@ std::expected<void, std::string> WindowsDesktopApp::run() {
             "Failed to register global hotkey Ctrl+Shift+H (already in use by another app)."});
     }
 
+    if (const auto loadedCfg = core::loadUserConfig(); loadedCfg) {
+        promptAmendment.loadSavedAmendment(loadedCfg->promptAmendment);
+        pipelineConfig.adHocContextPrompt = promptAmendment.currentAmendment();
+    }
+
     startPipelineWorker();
     activeInstance = this;
     PostMessageW(messageWindow, wmStartupConfigCheck, 0, 0);
@@ -607,7 +612,7 @@ void WindowsDesktopApp::showTrayContextMenu() {
     }
 }
 
-void WindowsDesktopApp::handleUiAction(std::string_view actionId) {
+void WindowsDesktopApp::handleUiAction(std::string_view actionId, std::string_view payload) {
     const auto parsed = core::parseUiAction(actionId);
     if (!parsed) {
         return;
@@ -618,6 +623,7 @@ void WindowsDesktopApp::handleUiAction(std::string_view actionId) {
             handleToggleListeningRequest();
             return;
         case core::UiActionKind::stopListening:
+            (void)promptAmendment.abortRecording();
             applyAction(controller.exitListening());
             return;
         case core::UiActionKind::cycleMode:
@@ -646,6 +652,65 @@ void WindowsDesktopApp::handleUiAction(std::string_view actionId) {
         case core::UiActionKind::quit:
             PostQuitMessage(0);
             return;
+        case core::UiActionKind::promptClick: {
+            const auto promptState = promptAmendment.state();
+            if (promptState == core::PromptAmendmentState::empty) {
+                if (promptAmendment.beginRecording()) {
+                    updateHud(false, currentHudVisualState(),
+                              "Recording context prompt (click Ctx to finish, Esc to cancel)");
+                }
+            } else if (promptState == core::PromptAmendmentState::recording) {
+                auto samples = promptAmendment.finishRecordingForProcessing();
+                if (!samples) {
+                    updateHud(false, currentHudVisualState(), samples.error());
+                } else {
+                    updateHud(false, currentHudVisualState(), "Processing context prompt...");
+                    enqueuePromptAmendmentJob(std::move(*samples));
+                }
+            } else if (promptState == core::PromptAmendmentState::active) {
+                showTextEditDialog(
+                    core::buildPromptAmendmentDialogSpec(promptAmendment.currentAmendment()));
+            }
+            return;
+        }
+        case core::UiActionKind::promptAbort:
+            if (promptAmendment.abortRecording()) {
+                updateHud(false, currentHudVisualState(), "Context prompt recording cancelled");
+            }
+            return;
+        case core::UiActionKind::promptSave: {
+            promptAmendment.setAmendment(payload);
+            const std::string saved = promptAmendment.currentAmendment();
+            if (const auto res = core::savePromptAmendment(saved); !res) {
+                const std::wstring wideErr = utf8ToWide(res.error());
+                MessageBoxW(nullptr, wideErr.c_str(), L"Mesharet - Prompt Amendment Error",
+                            MB_OK | MB_ICONERROR);
+            }
+            syncPromptAmendmentToClient();
+            if (controller.currentStage() == core::Stage::listening) {
+                updateHud(false, currentHudVisualState(),
+                          saved.empty() ? "Context prompt cleared" : "Context prompt updated");
+            }
+            return;
+        }
+        case core::UiActionKind::promptRerecord:
+            if (promptAmendment.beginRecording()) {
+                updateHud(false, currentHudVisualState(),
+                          "Recording context prompt (click Ctx to finish, Esc to cancel)");
+            }
+            return;
+        case core::UiActionKind::promptClear:
+            promptAmendment.clearAmendment();
+            if (const auto res = core::savePromptAmendment({}); !res) {
+                const std::wstring wideErr = utf8ToWide(res.error());
+                MessageBoxW(nullptr, wideErr.c_str(), L"Mesharet - Prompt Amendment Error",
+                            MB_OK | MB_ICONERROR);
+            }
+            syncPromptAmendmentToClient();
+            if (controller.currentStage() == core::Stage::listening) {
+                updateHud(false, currentHudVisualState(), "Context prompt deleted");
+            }
+            return;
     }
 }
 
@@ -659,13 +724,235 @@ void WindowsDesktopApp::drainPendingUiActions() {
 
 void WindowsDesktopApp::updateHud(bool showWindow, core::HudVisualState state,
                                   std::string_view statusText) {
-    core::HudSnapshot snapshot =
-        core::buildHudSnapshot(state, controller.currentMode(), statusText, true);
+    core::HudSnapshot snapshot = core::buildHudSnapshot(
+        state, controller.currentMode(), statusText, true, promptAmendment.state(),
+        promptAmendment.currentAmendment());
     if (showWindow) {
         miniHud.show(std::move(snapshot));
     } else {
         miniHud.update(std::move(snapshot));
     }
+}
+
+void WindowsDesktopApp::syncPromptAmendmentToClient() {
+    pipelineConfig.adHocContextPrompt = promptAmendment.currentAmendment();
+    if (mistralClient != nullptr) {
+        mistralClient->setAdHocContextPrompt(pipelineConfig.adHocContextPrompt);
+    }
+}
+
+void WindowsDesktopApp::showTextEditDialog(const core::TextEditDialogSpec& spec) {
+    if (textEditDialogOpen) {
+        return;
+    }
+    textEditDialogOpen = true;
+
+    const bool hooksWereInstalled = (keyboardHook != nullptr);
+    if (hooksWereInstalled) {
+        uninstallStage1Hooks();
+    }
+
+    struct DialogState {
+        const core::TextEditDialogSpec* spec{nullptr};
+        HWND editHandle{nullptr};
+        int chosenButtonIndex{-1};
+        std::string editedText;
+        bool done{false};
+    };
+
+    constexpr wchar_t dialogClassName[] = L"KategoryMesharetTextEditDialog";
+    constexpr int editControlId = 3001;
+    constexpr int buttonBaseId = 3100;
+
+    auto dialogProc = [](HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT {
+        if (message == WM_NCCREATE) {
+            const auto* cs = reinterpret_cast<const CREATESTRUCTW*>(lParam);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+            return DefWindowProcW(hwnd, message, wParam, lParam);
+        }
+        auto* state = reinterpret_cast<DialogState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if (state == nullptr) {
+            return DefWindowProcW(hwnd, message, wParam, lParam);
+        }
+        switch (message) {
+            case WM_COMMAND: {
+                const int cmdId = LOWORD(wParam);
+                if (cmdId >= buttonBaseId && state->spec != nullptr) {
+                    const std::size_t idx = static_cast<std::size_t>(cmdId - buttonBaseId);
+                    if (idx < state->spec->buttons.size()) {
+                        state->chosenButtonIndex = static_cast<int>(idx);
+                        if (state->editHandle != nullptr) {
+                            const int len = GetWindowTextLengthW(state->editHandle);
+                            if (len > 0) {
+                                std::wstring wideBuf(static_cast<std::size_t>(len) + 1U, L'\0');
+                                GetWindowTextW(state->editHandle, wideBuf.data(), len + 1);
+                                wideBuf.resize(static_cast<std::size_t>(len));
+                                const int utf8Len = WideCharToMultiByte(
+                                    CP_UTF8, 0, wideBuf.data(), static_cast<int>(wideBuf.size()),
+                                    nullptr, 0, nullptr, nullptr);
+                                if (utf8Len > 0) {
+                                    state->editedText.resize(static_cast<std::size_t>(utf8Len));
+                                    WideCharToMultiByte(CP_UTF8, 0, wideBuf.data(),
+                                                        static_cast<int>(wideBuf.size()),
+                                                        state->editedText.data(), utf8Len, nullptr,
+                                                        nullptr);
+                                }
+                            }
+                        }
+                        state->done = true;
+                        DestroyWindow(hwnd);
+                        return 0;
+                    }
+                }
+                if (cmdId == IDCANCEL) {
+                    state->done = true;
+                    DestroyWindow(hwnd);
+                    return 0;
+                }
+                return 0;
+            }
+            case WM_CLOSE:
+                state->done = true;
+                DestroyWindow(hwnd);
+                return 0;
+            default:
+                return DefWindowProcW(hwnd, message, wParam, lParam);
+        }
+    };
+
+    HINSTANCE instance = GetModuleHandleW(nullptr);
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = dialogProc;
+    wc.hInstance = instance;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.lpszClassName = dialogClassName;
+    RegisterClassExW(&wc);
+
+    DialogState state{.spec = &spec};
+    const int dialogWidth = 520;
+    const int dialogHeight = 300;
+    const int screenW = GetSystemMetrics(SM_CXSCREEN);
+    const int screenH = GetSystemMetrics(SM_CYSCREEN);
+    const int posX = (screenW - dialogWidth) / 2;
+    const int posY = (screenH - dialogHeight) / 2;
+
+    const std::wstring wideTitle = utf8ToWide(spec.title);
+    HWND dlg = CreateWindowExW(WS_EX_TOPMOST | WS_EX_DLGMODALFRAME, dialogClassName,
+                               wideTitle.c_str(), WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, posX,
+                               posY, dialogWidth, dialogHeight, nullptr, nullptr, instance, &state);
+    if (dlg != nullptr) {
+        HFONT uiFont = CreateFontW(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                   DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        RECT client{};
+        GetClientRect(dlg, &client);
+        const int pad = 14;
+        const int innerW = (client.right - client.left) - (2 * pad);
+        int cursorY = pad;
+
+        if (!spec.description.empty()) {
+            const std::wstring wideDesc = utf8ToWide(spec.description);
+            HWND descLabel =
+                CreateWindowExW(0, L"STATIC", wideDesc.c_str(), WS_CHILD | WS_VISIBLE | SS_LEFT,
+                                pad, cursorY, innerW, 36, dlg, nullptr, instance, nullptr);
+            SendMessageW(descLabel, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), TRUE);
+            cursorY += 42;
+        }
+
+        const int buttonHeight = 30;
+        const int editHeight = std::max<int>(
+            80, static_cast<int>(client.bottom - client.top) - cursorY - buttonHeight - (2 * pad));
+        const std::wstring wideText = utf8ToWide(spec.text);
+        state.editHandle = CreateWindowExW(
+            WS_EX_CLIENTEDGE, L"EDIT", wideText.c_str(),
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_LEFT | ES_MULTILINE |
+                ES_AUTOVSCROLL | ES_WANTRETURN,
+            pad, cursorY, innerW, editHeight, dlg,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(editControlId)), instance, nullptr);
+        SendMessageW(state.editHandle, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), TRUE);
+
+        const int buttonY = cursorY + editHeight + pad;
+        const int buttonWidth = 92;
+        const int buttonGap = 8;
+        int buttonX = (client.right - client.left) - pad;
+        for (std::size_t rev = spec.buttons.size(); rev > 0; --rev) {
+            const std::size_t idx = rev - 1U;
+            buttonX -= buttonWidth;
+            const std::wstring wideBtn = utf8ToWide(spec.buttons[idx].label);
+            const DWORD btnStyle =
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                (spec.buttons[idx].isDefault ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
+            HWND btnHandle = CreateWindowExW(
+                0, L"BUTTON", wideBtn.c_str(), btnStyle, buttonX, buttonY, buttonWidth,
+                buttonHeight, dlg,
+                reinterpret_cast<HMENU>(static_cast<INT_PTR>(buttonBaseId + static_cast<int>(idx))),
+                instance, nullptr);
+            SendMessageW(btnHandle, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), TRUE);
+            buttonX -= buttonGap;
+        }
+
+        ShowWindow(dlg, SW_SHOW);
+        SetForegroundWindow(dlg);
+        SetFocus(state.editHandle);
+
+        MSG msg{};
+        while (!state.done && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE) {
+                state.done = true;
+                DestroyWindow(dlg);
+                break;
+            }
+            if (!IsDialogMessageW(dlg, &msg)) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        DeleteObject(uiFont);
+    }
+
+    textEditDialogOpen = false;
+    if (hooksWereInstalled && controller.currentStage() == core::Stage::listening &&
+        keyboardHook == nullptr) {
+        (void)installStage1Hooks();
+    }
+
+    if (state.chosenButtonIndex >= 0 &&
+        static_cast<std::size_t>(state.chosenButtonIndex) < spec.buttons.size()) {
+        const auto& btn = spec.buttons[static_cast<std::size_t>(state.chosenButtonIndex)];
+        if (!btn.actionId.empty()) {
+            handleUiAction(btn.actionId, btn.submitsText ? std::string_view{state.editedText}
+                                                         : std::string_view{});
+        }
+    }
+}
+
+void WindowsDesktopApp::enqueuePromptAmendmentJob(std::vector<std::int16_t> samples) {
+    if (samples.empty()) {
+        promptAmendment.failProcessing();
+        return;
+    }
+
+    std::string clientError;
+    if (!ensureMistralClientReady(clientError)) {
+        promptAmendment.failProcessing();
+        updateHud(false, currentHudVisualState(), clientError);
+        return;
+    }
+
+    std::vector<std::byte> wavBytes =
+        core::encodePcm16ToWav(samples, core::defaultAudioSampleRateHz, core::defaultAudioChannels);
+    PipelineJob job{
+        .isPromptAmendment = true,
+        .client = mistralClient,
+        .wavBytes = std::move(wavBytes),
+    };
+    {
+        std::scoped_lock lock(pipelineMutex);
+        pipelineJobs.push_back(std::move(job));
+    }
+    pipelineCv.notify_one();
 }
 
 void WindowsDesktopApp::invalidateMistralClient() {
@@ -933,6 +1220,7 @@ bool WindowsDesktopApp::ensureMistralClientReady(std::string& errorMessage) {
     }
 
     core::PipelineConfig effectiveConfig = pipelineConfig;
+    effectiveConfig.adHocContextPrompt = promptAmendment.currentAmendment();
     if (const auto userCfg = core::loadUserConfig(); userCfg && !userCfg->transcriptionLanguage.empty()) {
         effectiveConfig.transcriptionLanguage = userCfg->transcriptionLanguage;
     }
@@ -954,6 +1242,10 @@ bool WindowsDesktopApp::startLiveAudioCapture(std::string& errorMessage) {
     vadBuffer.reset();
     const auto startResult =
         audioCapture->start([this](std::span<const std::int16_t> samples) {
+            if (promptAmendment.isRecording()) {
+                promptAmendment.pushAudioSamples(samples);
+                return;
+            }
             const bool becameActive = vadBuffer.pushSamples(samples, GetTickCount64());
             if (becameActive && messageWindow != nullptr) {
                 PostMessageW(messageWindow, wmSpeechDetected, 0, 0);
@@ -1007,25 +1299,44 @@ void WindowsDesktopApp::pipelineWorkerLoop() {
             pipelineJobs.pop_front();
         }
 
-        std::expected<core::DictationResult, std::string> processingResult;
-        if (job.client == nullptr) {
-            processingResult =
-                std::unexpected(std::string{"Mistral API client is not initialized."});
+        if (job.isPromptAmendment) {
+            std::expected<std::string, std::string> promptRes;
+            if (job.client == nullptr) {
+                promptRes = std::unexpected(std::string{"Mistral API client is not initialized."});
+            } else {
+                promptRes = job.client->processPromptAmendment(job.wavBytes);
+            }
+            {
+                std::scoped_lock lock(pipelineMutex);
+                if (!pipelineStopping) {
+                    completedResults.push_back(PipelineCompletedResult{
+                        .isPromptAmendment = true,
+                        .promptResult = std::move(promptRes),
+                    });
+                }
+            }
         } else {
-            processingResult = job.client->processUtterance(job.wavBytes, job.mode);
-        }
+            std::expected<core::DictationResult, std::string> processingResult;
+            if (job.client == nullptr) {
+                processingResult =
+                    std::unexpected(std::string{"Mistral API client is not initialized."});
+            } else {
+                processingResult = job.client->processUtterance(job.wavBytes, job.mode);
+            }
 
-        {
-            std::scoped_lock lock(pipelineMutex);
-            if (!pipelineStopping) {
-                completedResults.push_back(PipelineCompletedResult{
-                    .generation = job.generation,
-                    .targetWindowRoot = job.targetWindowRoot,
-                    .appendTrailingSpace = job.appendTrailingSpace,
-                    .followUpKey = job.followUpKey,
-                    .forceClipboardOnly = job.forceClipboardOnly,
-                    .result = std::move(processingResult),
-                });
+            {
+                std::scoped_lock lock(pipelineMutex);
+                if (!pipelineStopping) {
+                    completedResults.push_back(PipelineCompletedResult{
+                        .isPromptAmendment = false,
+                        .generation = job.generation,
+                        .targetWindowRoot = job.targetWindowRoot,
+                        .appendTrailingSpace = job.appendTrailingSpace,
+                        .followUpKey = job.followUpKey,
+                        .forceClipboardOnly = job.forceClipboardOnly,
+                        .result = std::move(processingResult),
+                    });
+                }
             }
         }
 
@@ -1078,6 +1389,33 @@ void WindowsDesktopApp::handlePipelineResults() {
     }
 
     for (auto& item : ready) {
+        if (item.isPromptAmendment) {
+            if (!item.promptResult) {
+                promptAmendment.failProcessing();
+                const std::string errText = "Prompt amendment error: " + item.promptResult.error();
+                if (controller.currentStage() == core::Stage::listening) {
+                    updateHud(false, currentHudVisualState(), errText);
+                } else {
+                    const std::wstring wideErr = utf8ToWide(errText);
+                    MessageBoxW(nullptr, wideErr.c_str(), L"Mesharet - Prompt Amendment Error",
+                                MB_OK | MB_ICONERROR);
+                }
+                continue;
+            }
+            promptAmendment.completeProcessing(*item.promptResult);
+            const std::string saved = promptAmendment.currentAmendment();
+            if (const auto saveRes = core::savePromptAmendment(saved); !saveRes) {
+                const std::string errText = "Prompt save error: " + saveRes.error();
+                if (controller.currentStage() == core::Stage::listening) {
+                    updateHud(false, currentHudVisualState(), errText);
+                }
+            } else if (controller.currentStage() == core::Stage::listening) {
+                updateHud(false, currentHudVisualState(), "Context prompt saved");
+            }
+            syncPromptAmendmentToClient();
+            continue;
+        }
+
         const std::size_t previousCount =
             inFlightPipelineJobs.fetch_sub(1, std::memory_order_acq_rel);
         if (previousCount == 0) {
@@ -1525,6 +1863,10 @@ LRESULT CALLBACK WindowsDesktopApp::windowProc(HWND hwnd, UINT message, WPARAM w
             }
         case wmControlKeyAction: {
             const auto controlKey = static_cast<core::ControlKey>(wParam);
+            if (controlKey == core::ControlKey::escape && self->promptAmendment.isRecording()) {
+                self->handleUiAction(core::uiActionId::promptAbort);
+                return 0;
+            }
             self->applyAction(self->controller.handleControlKey(controlKey));
             return 0;
         }

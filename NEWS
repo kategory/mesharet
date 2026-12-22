@@ -23,6 +23,14 @@ Mesharet NEWS -- History of user-visible changes
 Unreleased
 ----------
 
+- Voice-recordable Prompt Amendment ("Ctx" button in the HUD): click "Ctx"
+  while listening to speak a custom context prompt (domain terminology, tone,
+  or formatting rules). Mesharet distills it into a concise reusable prompt,
+  saves it in your configuration, and applies it automatically in Copy Edit
+  (C), Editorial (E), and Command Line (T) modes while preserving any
+  in-progress dictation buffer. Click the active orange "Ctx" button to view,
+  edit, re-record, or delete it.
+
 Mesharet v0.3.2 (2026-12-20)
 ----------------------------
 

@@ -34,6 +34,9 @@ struct UserConfig {
     // Set to true when the user chooses "Later" on the startup setup prompt so autostart does not
     // nag on every login. Re-prompts automatically when the user attempts to dictate.
     bool apiKeyPromptDeferred{false};
+    // Optional persistent voice-recorded or manually edited session context prompt embedded into
+    // Copy Edit (C), Editorial (E), and Command Line (T) system prompts.
+    std::string promptAmendment;
 };
 
 enum class ConfigPromptTrigger {
@@ -58,6 +61,11 @@ saveUserConfigToFile(const std::filesystem::path& filePath, const UserConfig& co
 [[nodiscard]] std::expected<void, std::string> saveUserConfig(const UserConfig& config);
 
 [[nodiscard]] std::expected<void, std::string> saveApiKeyPromptDeferred(bool deferred);
+
+[[nodiscard]] std::expected<void, std::string>
+savePromptAmendmentToFile(const std::filesystem::path& filePath, std::string_view amendment);
+
+[[nodiscard]] std::expected<void, std::string> savePromptAmendment(std::string_view amendment);
 
 [[nodiscard]] std::optional<std::string> readEnvMistralApiKey();
 

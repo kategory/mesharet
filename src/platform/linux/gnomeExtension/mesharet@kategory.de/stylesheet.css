@@ -55,8 +55,8 @@
     border: 1.5px solid #9A9999;
     border-radius: 10px;
     padding: 10px 14px;
-    min-width: 528px;
-    max-width: 572px;
+    min-width: 576px;
+    max-width: 630px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
@@ -190,6 +190,15 @@
     color: #000000;
 }
 
+.mesharet-pill-tone-attentionMuted {
+    background-color: #BA8648;
+    color: #2B2A2A;
+}
+
+.mesharet-pill-tone-attentionMuted.mesharet-pill-clickable:hover {
+    background-color: #CE9652;
+}
+
 .mesharet-pill-tone-urgent {
     background-color: #E30613;
     color: #FFFFFF;
@@ -275,4 +284,15 @@
 .mesharet-config-error {
     font-size: 12px;
     color: #FB5D66;
+}
+
+.mesharet-text-dialog-content {
+    spacing: 10px;
+    min-width: 440px;
+    max-width: 520px;
+}
+
+.mesharet-text-dialog-entry {
+    min-width: 420px;
+    min-height: 96px;
 }

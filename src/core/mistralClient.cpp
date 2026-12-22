@@ -343,4 +343,62 @@ MistralClient::processUtterance(std::span<const std::byte> wavBytes, DictationMo
     return processUtterance(wavBytes, pipelineConfig.profileFor(mode));
 }
 
+std::expected<std::string, std::string>
+MistralClient::promptifyTranscript(std::string_view rawTranscript) {
+    const std::string trimmedInput = trimWhitespace(rawTranscript);
+    if (trimmedInput.empty()) {
+        return std::string{};
+    }
+
+    const ModeProfile promptifyProfile = defaultPromptifyProfile();
+    nlohmann::json payload = {
+        {"model", promptifyProfile.models.revisionModel},
+        {"messages", nlohmann::json::array({
+                         {{"role", "system"}, {"content", promptifyProfile.systemPrompt}},
+                         {{"role", "user"}, {"content", trimmedInput}},
+                     })},
+    };
+    if (!promptifyProfile.models.reasoningEffort.empty()) {
+        payload["reasoning_effort"] = promptifyProfile.models.reasoningEffort;
+    }
+
+    const std::string url = endpointUrl("/v1/chat/completions");
+    const std::string jsonBody = payload.dump();
+    const auto response = executeWithTransientRetry(
+        [&]() {
+            return client.postJson(url, mistralApiKey, jsonBody,
+                                   pipelineConfig.api.requestTimeoutMs);
+        },
+        pipelineConfig.api.maxTransientRetries, pipelineConfig.api.transientRetryDelayMs);
+    if (!response) {
+        return std::unexpected(response.error());
+    }
+
+    if (response->statusCode < 200 || response->statusCode >= 300) {
+        return std::unexpected(formatApiError(response->statusCode, response->body));
+    }
+
+    try {
+        const auto parsed = nlohmann::json::parse(response->body);
+        return extractChatMessageText(parsed);
+    } catch (const std::exception& error) {
+        return std::unexpected(std::string{"Failed to parse Mistral chat JSON: "} + error.what());
+    }
+}
+
+std::expected<std::string, std::string>
+MistralClient::processPromptAmendment(std::span<const std::byte> wavBytes) {
+    const ModeProfile promptifyProfile = defaultPromptifyProfile();
+    const auto transcript =
+        transcribeAudioWav(wavBytes, promptifyProfile, pipelineConfig.contextBiasTerms);
+    if (!transcript) {
+        return std::unexpected(transcript.error());
+    }
+    const std::string trimmedTranscript = trimWhitespace(*transcript);
+    if (trimmedTranscript.empty()) {
+        return std::unexpected(std::string{"No speech was recognized in the prompt recording."});
+    }
+    return promptifyTranscript(trimmedTranscript);
+}
+
 } // namespace mesharet::core

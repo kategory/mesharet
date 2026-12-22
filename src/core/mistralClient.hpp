@@ -61,6 +61,14 @@ public:
     [[nodiscard]] std::expected<DictationResult, std::string>
     processUtterance(std::span<const std::byte> wavBytes, DictationMode mode);
 
+    // Transcribes a spoken context instruction and distills it via the Promptify LLM into a
+    // concise, reusable Prompt Amendment.
+    [[nodiscard]] std::expected<std::string, std::string>
+    promptifyTranscript(std::string_view rawTranscript);
+
+    [[nodiscard]] std::expected<std::string, std::string>
+    processPromptAmendment(std::span<const std::byte> wavBytes);
+
 private:
     IHttpClient& client;
     std::string mistralApiKey;

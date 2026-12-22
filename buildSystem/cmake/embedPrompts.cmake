@@ -40,6 +40,7 @@ endfunction()
 mesharetReadPromptMarkdown("${PROMPTS_DIR}/copyEdit.md" copyEditPromptText)
 mesharetReadPromptMarkdown("${PROMPTS_DIR}/editorial.md" editorialPromptText)
 mesharetReadPromptMarkdown("${PROMPTS_DIR}/commandLine.md" commandLinePromptText)
+mesharetReadPromptMarkdown("${PROMPTS_DIR}/promptify.md" promptifyPromptText)
 
 get_filename_component(outputDir "${OUTPUT_HEADER}" DIRECTORY)
 file(MAKE_DIRECTORY "${outputDir}")
@@ -56,6 +57,8 @@ inline constexpr std::string_view copyEditSystemPrompt = R\"MESHARET_PROMPT(${co
 inline constexpr std::string_view editorialSystemPrompt = R\"MESHARET_PROMPT(${editorialPromptText})MESHARET_PROMPT\";
 
 inline constexpr std::string_view commandLineSystemPrompt = R\"MESHARET_PROMPT(${commandLinePromptText})MESHARET_PROMPT\";
+
+inline constexpr std::string_view promptifySystemPrompt = R\"MESHARET_PROMPT(${promptifyPromptText})MESHARET_PROMPT\";
 
 } // namespace mesharet::core::embeddedPrompts
 ")

@@ -62,12 +62,14 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
         return std::unexpected(formatSdBusError("Failed to connect to user Session D-Bus", result));
     }
 
-    static const std::array<sd_bus_vtable, 16> vtable = {{
+    static const std::array<sd_bus_vtable, 18> vtable = {{
         SD_BUS_VTABLE_START(0),
         SD_BUS_METHOD("ToggleListening", "", "", &LinuxDbusBridge::methodToggleListening,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("InvokeAction", "s", "", &LinuxDbusBridge::methodInvokeAction,
                       SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_METHOD("InvokeActionWithPayload", "ss", "",
+                      &LinuxDbusBridge::methodInvokeActionWithPayload, SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("GetUiSnapshot", "", "s", &LinuxDbusBridge::methodGetUiSnapshot,
                       SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_METHOD("GetAboutInfo", "", "s", &LinuxDbusBridge::methodGetAboutInfo,
@@ -88,6 +90,7 @@ std::expected<bool, std::string> LinuxDbusBridge::initialize(LinuxDbusCallbacks 
         SD_BUS_SIGNAL("NotificationRequested", "ssb", 0),
         SD_BUS_SIGNAL("ConfigPromptRequested", "s", 0),
         SD_BUS_SIGNAL("AboutRequested", "", 0),
+        SD_BUS_SIGNAL("TextDialogRequested", "s", 0),
         SD_BUS_VTABLE_END,
     }};
 
@@ -214,6 +217,16 @@ void LinuxDbusBridge::emitAboutRequested() {
         return;
     }
     (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "AboutRequested", "");
+    (void)sd_bus_flush(bus);
+}
+
+void LinuxDbusBridge::emitTextDialogRequested(std::string_view dialogJson) {
+    if (bus == nullptr) {
+        return;
+    }
+    const std::string jsonStr{dialogJson};
+    (void)sd_bus_emit_signal(bus, dbusObjectPath, dbusInterfaceName, "TextDialogRequested", "s",
+                             jsonStr.c_str());
     (void)sd_bus_flush(bus);
 }
 
@@ -380,6 +393,22 @@ int LinuxDbusBridge::methodInvokeAction(sd_bus_message* msg, void* userdata,
     auto* self = static_cast<LinuxDbusBridge*>(userdata);
     if (self != nullptr && actionId != nullptr && self->dbusCallbacks.onInvokeAction) {
         self->dbusCallbacks.onInvokeAction(actionId);
+    }
+    return sd_bus_reply_method_return(msg, "");
+}
+
+int LinuxDbusBridge::methodInvokeActionWithPayload(sd_bus_message* msg, void* userdata,
+                                                   sd_bus_error* /*retError*/) {
+    const char* actionId = nullptr;
+    const char* payload = nullptr;
+    const int readResult = sd_bus_message_read(msg, "ss", &actionId, &payload);
+    if (readResult < 0) {
+        return readResult;
+    }
+    auto* self = static_cast<LinuxDbusBridge*>(userdata);
+    if (self != nullptr && actionId != nullptr && self->dbusCallbacks.onInvokeActionWithPayload) {
+        self->dbusCallbacks.onInvokeActionWithPayload(
+            actionId, (payload != nullptr) ? std::string_view{payload} : std::string_view{});
     }
     return sd_bus_reply_method_return(msg, "");
 }

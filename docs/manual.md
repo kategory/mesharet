@@ -86,7 +86,41 @@ In **Editorial (`E`)** mode, you can speak framing instructions or factual reque
 
 ---
 
-## 4. Command Line (`T`) Spoken Meta-Language
+## 4. Prompt Amendment (`Ctx` — Voice-Recorded Context Prompt)
+
+The **`Ctx`** pill on the Mini-HUD lets you record a persistent, session-wide **context prompt** (domain terminology, spelling conventions, tone/register, formatting preferences, or command-line constraints) by voice. Mesharet automatically distills your spoken instruction into concise bullet points and embeds it inside a `<user_context>` block appended to the system prompt in **Copy Edit (`C`)**, **Editorial (`E`)**, and **Command Line (`T`)** modes.
+
+* **Ignored in Verbatim (`V`) mode:** Because Verbatim uses STT only with no LLM, any saved Prompt Amendment does not apply there (the active button appears dimmed while **`V`** is selected).
+
+### `Ctx` Button States
+
+| Appearance | Label | Meaning |
+| :--- | :--- | :--- |
+| **Gray** *(neutral)* | **`Ctx`** | No Prompt Amendment is saved. Click to start recording one. |
+| **Red** *(urgent)* | **`Ctx`** | Recording in progress. Speak your instructions, then click **`Ctx`** again to finish (or press **`Esc`** to cancel). |
+| **Blue** *(processing)* | **`...`** | Transcribing and distilling your spoken prompt (temporarily non-clickable). |
+| **Orange** *(attention)* | **`Ctx`** | A Prompt Amendment is active and applied to modes **`C`**, **`E`**, and **`T`**. Click to view, edit, re-record, or delete it. |
+| **Dimmed Amber** | **`Ctx`** | A Prompt Amendment is saved, but currently inactive because **Verbatim (`V`)** mode is selected. |
+
+### How to Use It
+
+1. **Record:** Click the gray **`Ctx`** button while in Stage 1. Speak your context instructions (e.g., *"Use formal German and keep Kubernetes terms in English"*).
+2. **Finish & save:** Click the red **`Ctx`** button again. Mesharet transcribes your speech, distills it into concise instructions, saves it to `config.json` (`promptAmendment`), and turns the button **orange**.
+3. **Cancel safely:** Press **`Esc`** while recording to abort without changing any saved prompt or exiting Stage 1.
+4. **View, edit, re-record, or delete:** Click the active orange (or dimmed amber) **`Ctx`** button. A dialog opens showing the saved text with **Save**, **Re-record**, **Delete**, and **Close** buttons — clicking **`Ctx`** never deletes your prompt immediately.
+5. **Hover tooltip:** Hovering over **`Ctx`** shows a short hint when empty or a preview of the currently saved Prompt Amendment when active.
+
+### Active Dictation Buffer Preservation
+
+You can record a Prompt Amendment **in the middle of an active dictation**:
+
+* Any speech already in your dictation buffer is **paused and preserved** while **`Ctx`** is red.
+* Audio spoken during prompt recording never enters the dictation buffer and is never typed into your target app.
+* Once the Prompt Amendment is saved (or cancelled with **`Esc`**), Mesharet returns seamlessly to Listening mode with your dictation buffer intact.
+
+---
+
+## 5. Command Line (`T`) Spoken Meta-Language
 
 In **Command Line (`T`)** mode, Mesharet strictly outputs only the Linux Bash command, flags, and arguments you dictate—it never invents unspoken flags (like `-r`) and ignores automatic STT sentence periods (`"cd."` → `cd`).
 
@@ -110,7 +144,7 @@ Use the following spoken cues (English or German) whenever you need exact case, 
 
 ---
 
-## 5. Configuration (`config.json` & Environment Variables)
+## 6. Configuration (`config.json` & Environment Variables)
 
 User configuration is stored outside the repository in the standard OS configuration directory:
 
@@ -122,7 +156,8 @@ Example `config.json`:
 ```json
 {
     "mistralApiKey": "your-mistral-api-key",
-    "transcriptionLanguage": "auto"
+    "transcriptionLanguage": "auto",
+    "promptAmendment": "- Write in formal German.\n- Keep Kubernetes terminology in English."
 }
 ```
 
@@ -132,10 +167,11 @@ Example `config.json`:
 * **`transcriptionLanguage`:** Optional ISO 639-1 language hint for Voxtral STT:
   * `"auto"` *(default, or omitted)* — automatic language detection (recommended for bilingual English/German dictation).
   * `"en"`, `"de"`, `"fr"`, etc. — pins Voxtral to a fixed input language (useful if short utterances are misdetected or when dictating in a different language than your OS locale).
+* **`promptAmendment`:** Optional persistent context prompt recorded or edited via the Mini-HUD **`Ctx`** button (automatically appended inside `<user_context>` for modes **`C`**, **`E`**, and **`T`**; ignored in **`V`**). Omitted or removed when cleared.
 
 ---
 
-## 6. Command-Line Tool (`mesharet-cli`)
+## 7. Command-Line Tool (`mesharet-cli`)
 
 `mesharet-cli` shares the same C++23 core and is ideal for headless testing, scripts, and inspecting raw STT vs. LLM output:
 

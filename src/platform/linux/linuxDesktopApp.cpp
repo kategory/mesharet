@@ -147,9 +147,18 @@ std::expected<void, std::string> LinuxDesktopApp::run() {
         signalFd = signalfd(-1, &sigMask, SFD_NONBLOCK | SFD_CLOEXEC);
     }
 
+    if (const auto loadedCfg = core::loadUserConfig(); loadedCfg) {
+        promptAmendment.loadSavedAmendment(loadedCfg->promptAmendment);
+        pipelineConfig.adHocContextPrompt = promptAmendment.currentAmendment();
+    }
+
     LinuxDbusCallbacks dbusCallbacks{
         .onToggleListening = [this]() { handleToggleListeningRequest(); },
         .onInvokeAction = [this](std::string_view actionId) { handleUiAction(actionId); },
+        .onInvokeActionWithPayload =
+            [this](std::string_view actionId, std::string_view payload) {
+                handleUiAction(actionId, payload);
+            },
         .onGetUiSnapshotJson = [this]() { return buildUiSnapshotJson(); },
         .onGetAboutInfoJson =
             []() { return core::serializeAboutInfoJson(core::buildAboutInfoSpec()); },
@@ -359,6 +368,10 @@ void LinuxDesktopApp::drainEvents() {
                 handleToggleListeningRequest();
                 break;
             case AppEventType::controlKey:
+                if (event.controlKey == core::ControlKey::escape && promptAmendment.isRecording()) {
+                    handleUiAction(core::uiActionId::promptAbort);
+                    break;
+                }
                 // Ensure VAD rising edge is synced even if the user pressed the commit key
                 // within microseconds of speaking before the speechDetected event was drained.
                 if (controller.currentStage() == core::Stage::listening &&
@@ -432,6 +445,7 @@ bool LinuxDesktopApp::ensureMistralClientReady(std::string& errorMessage) {
     }
 
     core::PipelineConfig effectiveConfig = pipelineConfig;
+    effectiveConfig.adHocContextPrompt = promptAmendment.currentAmendment();
     if (const auto userCfg = core::loadUserConfig();
         userCfg && !userCfg->transcriptionLanguage.empty()) {
         effectiveConfig.transcriptionLanguage = userCfg->transcriptionLanguage;
@@ -453,6 +467,10 @@ bool LinuxDesktopApp::startLiveAudioCapture(std::string& errorMessage) {
 
     vadBuffer.reset();
     const auto startResult = audioCapture->start([this](std::span<const std::int16_t> samples) {
+        if (promptAmendment.isRecording()) {
+            promptAmendment.pushAudioSamples(samples);
+            return;
+        }
         const bool becameActive = vadBuffer.pushSamples(samples, monotonicNowMs());
         if (becameActive) {
             postEvent(AppEvent{.type = AppEventType::speechDetected});
@@ -506,26 +524,45 @@ void LinuxDesktopApp::pipelineWorkerLoop() {
             pipelineJobs.pop_front();
         }
 
-        std::expected<core::DictationResult, std::string> processingResult;
-        if (job.client == nullptr) {
-            processingResult =
-                std::unexpected(std::string{"Mistral API client is not initialized."});
+        if (job.isPromptAmendment) {
+            std::expected<std::string, std::string> promptRes;
+            if (job.client == nullptr) {
+                promptRes = std::unexpected(std::string{"Mistral API client is not initialized."});
+            } else {
+                promptRes = job.client->processPromptAmendment(job.wavBytes);
+            }
+            {
+                std::scoped_lock lock(pipelineMutex);
+                if (!pipelineStopping) {
+                    completedResults.push_back(PipelineCompletedResult{
+                        .isPromptAmendment = true,
+                        .promptResult = std::move(promptRes),
+                    });
+                }
+            }
         } else {
-            processingResult = job.client->processUtterance(job.wavBytes, job.mode);
-        }
+            std::expected<core::DictationResult, std::string> processingResult;
+            if (job.client == nullptr) {
+                processingResult =
+                    std::unexpected(std::string{"Mistral API client is not initialized."});
+            } else {
+                processingResult = job.client->processUtterance(job.wavBytes, job.mode);
+            }
 
-        {
-            std::scoped_lock lock(pipelineMutex);
-            if (!pipelineStopping) {
-                completedResults.push_back(PipelineCompletedResult{
-                    .generation = job.generation,
-                    .targetWindowId = job.targetWindowId,
-                    .useCtrlShiftV = job.useCtrlShiftV,
-                    .appendTrailingSpace = job.appendTrailingSpace,
-                    .followUpKey = job.followUpKey,
-                    .forceClipboardOnly = job.forceClipboardOnly,
-                    .result = std::move(processingResult),
-                });
+            {
+                std::scoped_lock lock(pipelineMutex);
+                if (!pipelineStopping) {
+                    completedResults.push_back(PipelineCompletedResult{
+                        .isPromptAmendment = false,
+                        .generation = job.generation,
+                        .targetWindowId = job.targetWindowId,
+                        .useCtrlShiftV = job.useCtrlShiftV,
+                        .appendTrailingSpace = job.appendTrailingSpace,
+                        .followUpKey = job.followUpKey,
+                        .forceClipboardOnly = job.forceClipboardOnly,
+                        .result = std::move(processingResult),
+                    });
+                }
             }
         }
 
@@ -573,6 +610,43 @@ void LinuxDesktopApp::enqueueAudioPipelineJob(bool appendTrailingSpace,
     pipelineCv.notify_one();
 }
 
+void LinuxDesktopApp::enqueuePromptAmendmentJob(std::vector<std::int16_t> samples) {
+    if (samples.empty()) {
+        promptAmendment.failProcessing();
+        publishHudState();
+        return;
+    }
+
+    std::string clientError;
+    if (!ensureMistralClientReady(clientError)) {
+        promptAmendment.failProcessing();
+        hudStatusText = clientError;
+        publishHudState();
+        showUserError("mesharet", clientError);
+        return;
+    }
+
+    std::vector<std::byte> wavBytes =
+        core::encodePcm16ToWav(samples, core::defaultAudioSampleRateHz, core::defaultAudioChannels);
+    PipelineJob job{
+        .isPromptAmendment = true,
+        .client = mistralClient,
+        .wavBytes = std::move(wavBytes),
+    };
+    {
+        std::scoped_lock lock(pipelineMutex);
+        pipelineJobs.push_back(std::move(job));
+    }
+    pipelineCv.notify_one();
+}
+
+void LinuxDesktopApp::syncPromptAmendmentToClient() {
+    pipelineConfig.adHocContextPrompt = promptAmendment.currentAmendment();
+    if (mistralClient != nullptr) {
+        mistralClient->setAdHocContextPrompt(pipelineConfig.adHocContextPrompt);
+    }
+}
+
 void LinuxDesktopApp::handlePipelineResults() {
     std::deque<PipelineCompletedResult> ready;
     {
@@ -581,6 +655,26 @@ void LinuxDesktopApp::handlePipelineResults() {
     }
 
     for (auto& item : ready) {
+        if (item.isPromptAmendment) {
+            if (!item.promptResult) {
+                promptAmendment.failProcessing();
+                const std::string errText = "Prompt amendment error: " + item.promptResult.error();
+                hudStatusText = errText;
+                publishHudState();
+                showUserError("mesharet", errText);
+                continue;
+            }
+            promptAmendment.completeProcessing(*item.promptResult);
+            const std::string saved = promptAmendment.currentAmendment();
+            if (const auto saveRes = core::savePromptAmendment(saved); !saveRes) {
+                showUserError("mesharet", saveRes.error());
+            }
+            syncPromptAmendmentToClient();
+            hudStatusText = "Context prompt saved";
+            publishHudState();
+            continue;
+        }
+
         const std::size_t previousCount =
             inFlightPipelineJobs.fetch_sub(1, std::memory_order_acq_rel);
         if (previousCount == 0) {
@@ -665,7 +759,8 @@ std::string LinuxDesktopApp::buildUiSnapshotJson() const {
     const core::DesktopUiSnapshot snapshot = core::buildDesktopUiSnapshot(
         controller.currentStage(), hudVisualState, controller.currentMode(), hudStatusText,
         controller.hasSpeech(), inFlightPipelineJobs.load(std::memory_order_acquire) > 0,
-        hudVisible, isAutostartEnabled());
+        hudVisible, isAutostartEnabled(), promptAmendment.state(),
+        promptAmendment.currentAmendment());
     return core::serializeDesktopUiSnapshotJson(snapshot);
 }
 
@@ -673,7 +768,7 @@ void LinuxDesktopApp::publishHudState() {
     dbusBridge.emitUiSnapshotChanged(buildUiSnapshotJson());
 }
 
-void LinuxDesktopApp::handleUiAction(std::string_view actionId) {
+void LinuxDesktopApp::handleUiAction(std::string_view actionId, std::string_view payload) {
     const auto parsed = core::parseUiAction(actionId);
     if (!parsed) {
         return;
@@ -684,6 +779,7 @@ void LinuxDesktopApp::handleUiAction(std::string_view actionId) {
             handleToggleListeningRequest();
             return;
         case core::UiActionKind::stopListening:
+            (void)promptAmendment.abortRecording();
             applyAction(controller.exitListening());
             return;
         case core::UiActionKind::cycleMode:
@@ -710,6 +806,64 @@ void LinuxDesktopApp::handleUiAction(std::string_view actionId) {
             return;
         case core::UiActionKind::quit:
             quitRequested = true;
+            return;
+        case core::UiActionKind::promptClick: {
+            const auto promptState = promptAmendment.state();
+            if (promptState == core::PromptAmendmentState::empty) {
+                if (promptAmendment.beginRecording()) {
+                    hudStatusText =
+                        "Recording context prompt (click Ctx to finish, Esc to cancel)";
+                    publishHudState();
+                }
+            } else if (promptState == core::PromptAmendmentState::recording) {
+                auto samples = promptAmendment.finishRecordingForProcessing();
+                if (!samples) {
+                    hudStatusText = samples.error();
+                    publishHudState();
+                    showUserError("mesharet", samples.error());
+                } else {
+                    hudStatusText = "Processing context prompt...";
+                    publishHudState();
+                    enqueuePromptAmendmentJob(std::move(*samples));
+                }
+            } else if (promptState == core::PromptAmendmentState::active) {
+                const auto dialogSpec =
+                    core::buildPromptAmendmentDialogSpec(promptAmendment.currentAmendment());
+                dbusBridge.emitTextDialogRequested(core::serializeTextEditDialogJson(dialogSpec));
+            }
+            return;
+        }
+        case core::UiActionKind::promptAbort:
+            if (promptAmendment.abortRecording()) {
+                hudStatusText = "Context prompt recording cancelled";
+                publishHudState();
+            }
+            return;
+        case core::UiActionKind::promptSave: {
+            promptAmendment.setAmendment(payload);
+            const std::string saved = promptAmendment.currentAmendment();
+            if (const auto res = core::savePromptAmendment(saved); !res) {
+                showUserError("mesharet", res.error());
+            }
+            syncPromptAmendmentToClient();
+            hudStatusText = saved.empty() ? "Context prompt cleared" : "Context prompt updated";
+            publishHudState();
+            return;
+        }
+        case core::UiActionKind::promptRerecord:
+            if (promptAmendment.beginRecording()) {
+                hudStatusText = "Recording context prompt (click Ctx to finish, Esc to cancel)";
+                publishHudState();
+            }
+            return;
+        case core::UiActionKind::promptClear:
+            promptAmendment.clearAmendment();
+            if (const auto res = core::savePromptAmendment({}); !res) {
+                showUserError("mesharet", res.error());
+            }
+            syncPromptAmendmentToClient();
+            hudStatusText = "Context prompt deleted";
+            publishHudState();
             return;
     }
 }

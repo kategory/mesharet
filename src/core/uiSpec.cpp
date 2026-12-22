@@ -61,6 +61,21 @@ std::optional<UiAction> parseUiAction(std::string_view actionId) noexcept {
     if (actionId == uiActionId::quit) {
         return UiAction{.kind = UiActionKind::quit};
     }
+    if (actionId == uiActionId::promptClick) {
+        return UiAction{.kind = UiActionKind::promptClick};
+    }
+    if (actionId == uiActionId::promptAbort) {
+        return UiAction{.kind = UiActionKind::promptAbort};
+    }
+    if (actionId == uiActionId::promptSave) {
+        return UiAction{.kind = UiActionKind::promptSave};
+    }
+    if (actionId == uiActionId::promptRerecord) {
+        return UiAction{.kind = UiActionKind::promptRerecord};
+    }
+    if (actionId == uiActionId::promptClear) {
+        return UiAction{.kind = UiActionKind::promptClear};
+    }
     return std::nullopt;
 }
 
@@ -88,6 +103,8 @@ std::string_view uiToneName(UiTone tone) noexcept {
             return "active";
         case UiTone::attention:
             return "attention";
+        case UiTone::attentionMuted:
+            return "attentionMuted";
         case UiTone::urgent:
             return "urgent";
         case UiTone::processing:
@@ -126,8 +143,83 @@ std::string_view trayMenuItemKindName(TrayMenuItemKind kind) noexcept {
     return "action";
 }
 
+namespace {
+
+[[nodiscard]] std::string buildTooltipPreview(std::string_view text, std::size_t maxChars = 180U) {
+    if (text.size() <= maxChars) {
+        return std::string{text};
+    }
+    return std::string{text.substr(0, maxChars)} + "...";
+}
+
+[[nodiscard]] HudPillSpec buildPromptAmendmentPill(PromptAmendmentState promptState,
+                                                   DictationMode activeMode,
+                                                   std::string_view promptText) {
+    switch (promptState) {
+        case PromptAmendmentState::recording:
+            return HudPillSpec{
+                .id = "promptAmendment",
+                .label = "Ctx",
+                .tooltip = "Recording context prompt (click to finish, Esc to cancel)",
+                .tone = UiTone::urgent,
+                .sizeHint = UiSizeHint::standard,
+                .actionId = std::string{uiActionId::promptClick},
+                .active = true,
+                .groupedWithNext = false,
+            };
+        case PromptAmendmentState::processing:
+            return HudPillSpec{
+                .id = "promptAmendment",
+                .label = "...",
+                .tooltip = "Processing context prompt...",
+                .tone = UiTone::processing,
+                .sizeHint = UiSizeHint::standard,
+                .actionId = "",
+                .active = false,
+                .groupedWithNext = false,
+            };
+        case PromptAmendmentState::active: {
+            const bool dimmedForVerbatim = (activeMode == DictationMode::verbatim);
+            const std::string preview = buildTooltipPreview(promptText);
+            std::string tooltip =
+                dimmedForVerbatim
+                    ? "Context prompt saved (inactive in Verbatim mode; click to view/edit)"
+                    : "Active context prompt (click to view/edit)";
+            if (!preview.empty()) {
+                tooltip.append(":\n");
+                tooltip.append(preview);
+            }
+            return HudPillSpec{
+                .id = "promptAmendment",
+                .label = "Ctx",
+                .tooltip = std::move(tooltip),
+                .tone = dimmedForVerbatim ? UiTone::attentionMuted : UiTone::attention,
+                .sizeHint = UiSizeHint::standard,
+                .actionId = std::string{uiActionId::promptClick},
+                .active = !dimmedForVerbatim,
+                .groupedWithNext = false,
+            };
+        }
+        case PromptAmendmentState::empty:
+            break;
+    }
+    return HudPillSpec{
+        .id = "promptAmendment",
+        .label = "Ctx",
+        .tooltip = "Record custom context prompt",
+        .tone = UiTone::neutral,
+        .sizeHint = UiSizeHint::standard,
+        .actionId = std::string{uiActionId::promptClick},
+        .active = false,
+        .groupedWithNext = false,
+    };
+}
+
+} // namespace
+
 HudSnapshot buildHudSnapshot(HudVisualState state, DictationMode activeMode,
-                             std::string_view statusText, bool visible) {
+                             std::string_view statusText, bool visible,
+                             PromptAmendmentState promptState, std::string_view promptText) {
     HudSnapshot snapshot{};
     snapshot.visualState = state;
     snapshot.statusText = std::string{statusText};
@@ -193,7 +285,10 @@ HudSnapshot buildHudSnapshot(HudVisualState state, DictationMode activeMode,
         });
     }
 
-    // 3. About pill.
+    // 3. Persistent Prompt Amendment (context prompt) pill.
+    snapshot.pills.push_back(buildPromptAmendmentPill(promptState, activeMode, promptText));
+
+    // 4. About pill.
     snapshot.pills.push_back(HudPillSpec{
         .id = "about",
         .label = "i",
@@ -205,7 +300,7 @@ HudSnapshot buildHudSnapshot(HudVisualState state, DictationMode activeMode,
         .groupedWithNext = false,
     });
 
-    // 4. Stop pill.
+    // 5. Stop pill.
     snapshot.pills.push_back(HudPillSpec{
         .id = "stop",
         .label = "Esc",
@@ -311,15 +406,64 @@ AboutInfoSpec buildAboutInfoSpec() {
     };
 }
 
+TextEditDialogSpec buildPromptAmendmentDialogSpec(std::string_view currentAmendment) {
+    return TextEditDialogSpec{
+        .id = "promptAmendment",
+        .title = "Prompt Amendment (Context Prompt)",
+        .description =
+            "Embedded into Copy Edit (C), Editorial (E), and Command Line (T) prompts. "
+            "Ignored in Verbatim (V) mode.",
+        .text = std::string{currentAmendment},
+        .placeholder = "Enter or edit your session context prompt...",
+        .buttons =
+            {
+                DialogButtonSpec{
+                    .label = "Save",
+                    .actionId = std::string{uiActionId::promptSave},
+                    .tone = UiTone::active,
+                    .submitsText = true,
+                    .isDefault = true,
+                    .isCancel = false,
+                },
+                DialogButtonSpec{
+                    .label = "Re-record",
+                    .actionId = std::string{uiActionId::promptRerecord},
+                    .tone = UiTone::attention,
+                    .submitsText = false,
+                    .isDefault = false,
+                    .isCancel = false,
+                },
+                DialogButtonSpec{
+                    .label = "Delete",
+                    .actionId = std::string{uiActionId::promptClear},
+                    .tone = UiTone::urgent,
+                    .submitsText = false,
+                    .isDefault = false,
+                    .isCancel = false,
+                },
+                DialogButtonSpec{
+                    .label = "Close",
+                    .actionId = "",
+                    .tone = UiTone::neutral,
+                    .submitsText = false,
+                    .isDefault = false,
+                    .isCancel = true,
+                },
+            },
+    };
+}
+
 DesktopUiSnapshot buildDesktopUiSnapshot(Stage stage, HudVisualState hudState,
                                          DictationMode activeMode, std::string_view statusText,
                                          bool hasSpeech, bool processing, bool hudVisible,
-                                         bool autostartEnabled) {
+                                         bool autostartEnabled, PromptAmendmentState promptState,
+                                         std::string_view promptText) {
     return DesktopUiSnapshot{
         .stage = stage,
         .hasSpeech = hasSpeech,
         .processing = processing,
-        .hud = buildHudSnapshot(hudState, activeMode, statusText, hudVisible),
+        .hud = buildHudSnapshot(hudState, activeMode, statusText, hudVisible, promptState,
+                                promptText),
         .trayMenu = buildTrayMenuSpec(stage, activeMode, autostartEnabled),
     };
 }
@@ -383,6 +527,29 @@ std::string serializeAboutInfoJson(const AboutInfoSpec& aboutInfo) {
         {"spdxIdentifier", aboutInfo.spdxIdentifier},
         {"licenseUrl", aboutInfo.licenseUrl},
         {"body", aboutInfo.body},
+    };
+    return root.dump();
+}
+
+std::string serializeTextEditDialogJson(const TextEditDialogSpec& dialog) {
+    nlohmann::json buttonsJson = nlohmann::json::array();
+    for (const auto& button : dialog.buttons) {
+        buttonsJson.push_back({
+            {"label", button.label},
+            {"actionId", button.actionId},
+            {"tone", uiToneName(button.tone)},
+            {"submitsText", button.submitsText},
+            {"isDefault", button.isDefault},
+            {"isCancel", button.isCancel},
+        });
+    }
+    const nlohmann::json root = {
+        {"id", dialog.id},
+        {"title", dialog.title},
+        {"description", dialog.description},
+        {"text", dialog.text},
+        {"placeholder", dialog.placeholder},
+        {"buttons", std::move(buttonsJson)},
     };
     return root.dump();
 }

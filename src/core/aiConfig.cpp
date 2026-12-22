@@ -21,6 +21,7 @@
 #include "core/embeddedPrompts.hpp"
 #include "core/userConfig.hpp"
 
+#include <cctype>
 #include <string>
 
 namespace mesharet::core {
@@ -138,14 +139,58 @@ const std::vector<ModeProfile>& PipelineConfig::allProfiles() const noexcept {
 
 std::string buildRevisionSystemPrompt(const ModeProfile& profile,
                                       std::string_view adHocContextPrompt) {
-    if (adHocContextPrompt.empty()) {
+    if (!profile.useRevisionLlm) {
+        return profile.systemPrompt;
+    }
+
+    std::size_t start = 0;
+    while (start < adHocContextPrompt.size() &&
+           std::isspace(static_cast<unsigned char>(adHocContextPrompt[start])) != 0) {
+        ++start;
+    }
+    std::size_t end = adHocContextPrompt.size();
+    while (end > start &&
+           std::isspace(static_cast<unsigned char>(adHocContextPrompt[end - 1])) != 0) {
+        --end;
+    }
+    const std::string_view trimmed = adHocContextPrompt.substr(start, end - start);
+    if (trimmed.empty()) {
         return profile.systemPrompt;
     }
 
     std::string combined = profile.systemPrompt;
-    combined.append("\n\nAdditional session context from the user (apply when relevant):\n");
-    combined.append(adHocContextPrompt);
+    combined.append("\n\nAdditional user-defined context and preferences for this session:\n"
+                    "<user_context>\n");
+    combined.append(trimmed);
+    combined.append(
+        "\n</user_context>\n\n"
+        "Apply the domain knowledge, terminology, tone, and constraints from <user_context> to "
+        "your output. However, NEVER violate the core output contract: output ONLY the final "
+        "processed text (or the single raw shell command in Command Line mode) with no greetings, "
+        "no explanations, no commentary, and no Markdown wrappers.");
     return combined;
+}
+
+ModeProfile defaultPromptifyProfile() {
+    return ModeProfile{
+        .mode = DictationMode::copyEdit,
+        .id = "promptify",
+        .key = {},
+        .label = "Promptify",
+        .shortLabel = "Promptify",
+        .tooltip = {},
+        .useRevisionLlm = true,
+        .passEnterThrough = false,
+        .models =
+            ModelPair{
+                .transcriptionModel = std::string{defaultTranscriptionModel},
+                .revisionModel = std::string{defaultFastRevisionModel},
+                .reasoningEffort = "none",
+            },
+        .language = {},
+        .contextBiasTerms = {},
+        .systemPrompt = std::string{embeddedPrompts::promptifySystemPrompt},
+    };
 }
 
 std::string buildRevisionUserMessage(std::string_view rawTranscript) {

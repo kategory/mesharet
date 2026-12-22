@@ -97,6 +97,7 @@ set(mesharetPromptFiles
     "${CMAKE_SOURCE_DIR}/src/prompts/copyEdit.md"
     "${CMAKE_SOURCE_DIR}/src/prompts/editorial.md"
     "${CMAKE_SOURCE_DIR}/src/prompts/commandLine.md"
+    "${CMAKE_SOURCE_DIR}/src/prompts/promptify.md"
 )
 add_custom_command(
     OUTPUT "${mesharetEmbeddedPromptsHeader}"
@@ -135,6 +136,8 @@ add_library(mesharetCore STATIC
     src/core/licenseInfo.cpp
     src/core/mistralClient.hpp
     src/core/mistralClient.cpp
+    src/core/promptAmendment.hpp
+    src/core/promptAmendment.cpp
     src/core/uiSpec.hpp
     src/core/uiSpec.cpp
     src/core/userConfig.hpp

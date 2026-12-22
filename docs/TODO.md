@@ -49,13 +49,13 @@
 ### Features
 
 ## In Progress
-- [ ] Allow spoken temporary prompts valid until deactivation (e.g., "From now on, please write in a more formal tone.")
 
 ## Done
 
 ### Issues
 
 ### Features
+- [x] Spoken temporary prompts (valid until deactivation) (e.g., "From now on, please write in a more formal tone.")
 
 ## [v0.3.2] - 2026-12-20
 - [x] Provide standard GNU files:

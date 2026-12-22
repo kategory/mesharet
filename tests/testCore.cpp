@@ -22,6 +22,7 @@
 #include "core/interactionModel.hpp"
 #include "core/licenseInfo.hpp"
 #include "core/mistralClient.hpp"
+#include "core/promptAmendment.hpp"
 #include "core/uiSpec.hpp"
 #include "core/userConfig.hpp"
 #include "core/vadAudioBuffer.hpp"
@@ -751,11 +752,11 @@ public:
 bool testUiSpecAndJsonSerialization() {
     using namespace mesharet::core;
 
-    // 1. Listening HUD snapshot must contain 7 pills: Mic, V, C, E, T, i, Esc.
+    // 1. Listening HUD snapshot must contain 8 pills: Mic, V, C, E, T, Ctx, i, Esc.
     const HudSnapshot listeningHud = buildHudSnapshot(
         HudVisualState::listeningFree, DictationMode::editorial, "Listening freely", true);
-    if (!expect(listeningHud.visible && listeningHud.pills.size() == 7U,
-                "listening HUD snapshot must expose 7 semantic pills")) {
+    if (!expect(listeningHud.visible && listeningHud.pills.size() == 8U,
+                "listening HUD snapshot must expose 8 semantic pills")) {
         return false;
     }
     if (!expect(!listeningHud.pills[0].isClickable() && listeningHud.pills[0].label == "Mic" &&
@@ -850,12 +851,205 @@ bool testUiSpecAndJsonSerialization() {
                                DictationMode::verbatim, "Speech ready", true, false, true, true);
     const std::string uiJson = serializeDesktopUiSnapshotJson(uiSnapshot);
     const std::string aboutJson = serializeAboutInfoJson(aboutInfo);
+    const std::string dialogJson =
+        serializeTextEditDialogJson(buildPromptAmendmentDialogSpec("Use formal German."));
     return expect(uiJson.find("\"trayMenu\"") != std::string::npos &&
                       uiJson.find("\"pills\"") != std::string::npos &&
                       uiJson.find("\"mode.select:verbatim\"") != std::string::npos &&
                       uiJson.find("\"sizeHint\":\"compact\"") != std::string::npos &&
-                      aboutJson.find(std::string{versionInfo::version}) != std::string::npos,
-                  "serialized UI and About JSON must include expected structured fields");
+                      aboutJson.find(std::string{versionInfo::version}) != std::string::npos &&
+                      dialogJson.find("\"prompt.save\"") != std::string::npos &&
+                      dialogJson.find("Use formal German.") != std::string::npos,
+                  "serialized UI, About, and TextEditDialog JSON must include expected fields");
+}
+
+bool testPromptAmendmentFeature() {
+    using namespace mesharet::core;
+
+    // 1. State machine transitions: empty -> recording -> abort -> empty.
+    PromptAmendmentController promptCtrl(16000U, 60U);
+    if (!expect(promptCtrl.state() == PromptAmendmentState::empty && !promptCtrl.isRecording(),
+                "fresh PromptAmendmentController must start in empty state")) {
+        return false;
+    }
+    if (!expect(promptCtrl.beginRecording() && promptCtrl.isRecording() &&
+                    !promptCtrl.beginRecording(),
+                "beginRecording must transition to recording and reject double start")) {
+        return false;
+    }
+    if (!expect(promptCtrl.abortRecording() && promptCtrl.state() == PromptAmendmentState::empty,
+                "abortRecording must cleanly restore empty state")) {
+        return false;
+    }
+
+    // 2. Silent/empty prompt recording fails cleanly and restores previous state.
+    if (!expect(promptCtrl.beginRecording(), "beginRecording must succeed from empty")) {
+        return false;
+    }
+    const std::vector<std::int16_t> silence(3200U, 0);
+    (void)promptCtrl.pushAudioSamples(silence);
+    const auto silentRes = promptCtrl.finishRecordingForProcessing();
+    if (!expect(!silentRes.has_value() && promptCtrl.state() == PromptAmendmentState::empty,
+                "silent prompt recording must return an error and restore prior state")) {
+        return false;
+    }
+
+    // 3. Dictation buffer preservation while recording a Prompt Amendment.
+    VadAudioBuffer vadBuffer(VadConfig{
+        .sampleRateHz = 16000U,
+        .preRollMs = 50U,
+        .speechStartRmsThreshold = 0.02f,
+        .adaptiveNoiseFloor = false,
+        .minSpeechDurationMs = 20U,
+        .typingGateMs = 0U,
+        .maxUtteranceSeconds = 10U,
+    });
+    const std::vector<std::int16_t> dictationChunk(1600U, 8000);
+    const std::vector<std::int16_t> promptChunk(3200U, 12000);
+    if (!expect(vadBuffer.pushSamples(dictationChunk, 100U) && vadBuffer.hasSpeech(),
+                "dictation audio must activate VadAudioBuffer")) {
+        return false;
+    }
+    if (!expect(promptCtrl.beginRecording(), "beginRecording must succeed during dictation")) {
+        return false;
+    }
+    // Route audio exclusively to promptCtrl while recording; vadBuffer stays paused.
+    if (!expect(promptCtrl.pushAudioSamples(promptChunk),
+                "promptCtrl must accept audio samples during recording")) {
+        return false;
+    }
+    const auto capturedPrompt = promptCtrl.finishRecordingForProcessing();
+    if (!expect(capturedPrompt.has_value() && capturedPrompt->size() == promptChunk.size() &&
+                    promptCtrl.isProcessing() && !promptCtrl.beginRecording(),
+                "finishRecordingForProcessing must return prompt samples and lock processing")) {
+        return false;
+    }
+    // Verify dictation buffer was completely untouched by prompt recording (zero 12000 samples).
+    const auto preservedDictation = vadBuffer.takeUtterance();
+    bool onlyDictationSamples = !preservedDictation.empty();
+    for (const std::int16_t sample : preservedDictation) {
+        if (sample != 8000) {
+            onlyDictationSamples = false;
+            break;
+        }
+    }
+    if (!expect(onlyDictationSamples,
+                "dictation VadAudioBuffer must remain intact during prompt recording")) {
+        return false;
+    }
+
+    // 4. Failed processing restores previous state; completed processing activates amendment.
+    promptCtrl.failProcessing();
+    if (!expect(promptCtrl.state() == PromptAmendmentState::empty,
+                "failProcessing must restore prior empty state")) {
+        return false;
+    }
+    if (!expect(promptCtrl.beginRecording() && promptCtrl.pushAudioSamples(promptChunk) &&
+                    promptCtrl.finishRecordingForProcessing().has_value(),
+                "second prompt recording must enter processing")) {
+        return false;
+    }
+    promptCtrl.completeProcessing("  Use C++23 terminology and formal German.  ");
+    if (!expect(promptCtrl.state() == PromptAmendmentState::active &&
+                    promptCtrl.currentAmendment() == "Use C++23 terminology and formal German.",
+                "completeProcessing must trim, store, and activate the amendment")) {
+        return false;
+    }
+
+    // 5. HUD pill states including Verbatim dimming.
+    const HudSnapshot activeCopyEditHud = buildHudSnapshot(
+        HudVisualState::listeningFree, DictationMode::copyEdit, "Listening", true,
+        PromptAmendmentState::active, promptCtrl.currentAmendment());
+    const HudSnapshot activeVerbatimHud = buildHudSnapshot(
+        HudVisualState::listeningFree, DictationMode::verbatim, "Listening", true,
+        PromptAmendmentState::active, promptCtrl.currentAmendment());
+    const HudSnapshot processingHud = buildHudSnapshot(
+        HudVisualState::listeningFree, DictationMode::editorial, "Processing", true,
+        PromptAmendmentState::processing, promptCtrl.currentAmendment());
+    if (!expect(activeCopyEditHud.pills[5].tone == UiTone::attention &&
+                    activeVerbatimHud.pills[5].tone == UiTone::attentionMuted &&
+                    !processingHud.pills[5].isClickable() && processingHud.pills[5].label == "...",
+                "Ctx pill must be attention in C/E/T, attentionMuted in V, and locked in processing")) {
+        return false;
+    }
+
+    // 6. Mode prompt embedding (C, E, T) and Verbatim (V) exclusion.
+    const PipelineConfig aiCfg{};
+    const std::string amendment = promptCtrl.currentAmendment();
+    for (const DictationMode mode :
+         {DictationMode::copyEdit, DictationMode::editorial, DictationMode::commandLine}) {
+        const std::string embedded =
+            buildRevisionSystemPrompt(aiCfg.profileFor(mode), amendment);
+        if (!expect(embedded.find("<user_context>\n" + amendment + "\n</user_context>") !=
+                            std::string::npos &&
+                        embedded.find("NEVER violate the core output contract") !=
+                            std::string::npos,
+                    "modes C, E, and T must embed <user_context> and preserve output contract")) {
+            return false;
+        }
+    }
+    const std::string verbatimPrompt =
+        buildRevisionSystemPrompt(aiCfg.profileFor(DictationMode::verbatim), amendment);
+    if (!expect(verbatimPrompt.find("<user_context>") == std::string::npos,
+                "Verbatim mode must never embed the Prompt Amendment")) {
+        return false;
+    }
+
+    // 7. Config persistence (save, preserve across API key save, and delete).
+    const std::filesystem::path tempConfigPath =
+        std::filesystem::temp_directory_path() / "mesharet_test_prompt_amendment.json";
+    std::error_code ec;
+    std::filesystem::remove(tempConfigPath, ec);
+    const auto saveKeyRes =
+        saveUserConfigToFile(tempConfigPath, UserConfig{.mistralApiKey = "sk-keep-me"});
+    const auto savePromptRes = savePromptAmendmentToFile(tempConfigPath, amendment);
+    const auto loaded1 = loadUserConfigFromFile(tempConfigPath);
+    if (!expect(saveKeyRes.has_value() && savePromptRes.has_value() && loaded1.has_value() &&
+                    loaded1->mistralApiKey == "sk-keep-me" &&
+                    loaded1->promptAmendment == amendment,
+                "savePromptAmendmentToFile must persist amendment alongside mistralApiKey")) {
+        std::filesystem::remove(tempConfigPath, ec);
+        return false;
+    }
+    // Updating API key alone must NOT wipe saved promptAmendment.
+    const auto resaveKeyRes =
+        saveUserConfigToFile(tempConfigPath, UserConfig{.mistralApiKey = "sk-updated"});
+    const auto loaded2 = loadUserConfigFromFile(tempConfigPath);
+    if (!expect(resaveKeyRes.has_value() && loaded2.has_value() &&
+                    loaded2->mistralApiKey == "sk-updated" &&
+                    loaded2->promptAmendment == amendment,
+                "saving API key must preserve existing promptAmendment")) {
+        std::filesystem::remove(tempConfigPath, ec);
+        return false;
+    }
+    // Clearing promptAmendment must remove it while preserving mistralApiKey.
+    const auto clearRes = savePromptAmendmentToFile(tempConfigPath, "");
+    const auto loaded3 = loadUserConfigFromFile(tempConfigPath);
+    std::filesystem::remove(tempConfigPath, ec);
+    if (!expect(clearRes.has_value() && loaded3.has_value() &&
+                    loaded3->mistralApiKey == "sk-updated" && loaded3->promptAmendment.empty(),
+                "clearing promptAmendment must delete it while preserving mistralApiKey")) {
+        return false;
+    }
+
+    // 8. End-to-end MistralClient::processPromptAmendment with MockHttpClient.
+    MockHttpClient mockHttp;
+    mockHttp.nextMultipartResponse = HttpResponse{
+        .statusCode = 200,
+        .body = R"({"text":"Please use formal German and Kubernetes terminology."})",
+    };
+    mockHttp.nextJsonResponse = HttpResponse{
+        .statusCode = 200,
+        .body = R"({"choices":[{"message":{"content":"- Write in formal German.\n- Use standard Kubernetes terminology."}}]})",
+    };
+    MistralClient mistral(mockHttp, "sk-test-promptify");
+    const std::vector<std::byte> dummyWav = encodePcm16ToWav(promptChunk, 16000U, 1U);
+    const auto promptifyRes = mistral.processPromptAmendment(dummyWav);
+    return expect(promptifyRes.has_value() &&
+                      promptifyRes->find("Kubernetes") != std::string::npos &&
+                      mockHttp.lastJsonBody.find("prompt engineer for Mesharet") !=
+                          std::string::npos,
+                  "processPromptAmendment must run Voxtral STT followed by Promptify LLM");
 }
 
 } // namespace
@@ -893,6 +1087,9 @@ int main() {
             return EXIT_FAILURE;
         }
         if (!testUiSpecAndJsonSerialization()) {
+            return EXIT_FAILURE;
+        }
+        if (!testPromptAmendmentFeature()) {
             return EXIT_FAILURE;
         }
         {

@@ -19,6 +19,7 @@
 #pragma once
 
 #include "core/interactionModel.hpp"
+#include "core/promptAmendment.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -40,6 +41,7 @@ enum class UiTone : std::uint8_t {
     muted,
     active,
     attention,
+    attentionMuted,
     urgent,
     processing,
     positive,
@@ -69,6 +71,11 @@ inline constexpr std::string_view toggleAutostart = "app.toggleAutostart";
 inline constexpr std::string_view openConfig = "app.openConfig";
 inline constexpr std::string_view showAbout = "app.showAbout";
 inline constexpr std::string_view quit = "app.quit";
+inline constexpr std::string_view promptClick = "prompt.click";
+inline constexpr std::string_view promptAbort = "prompt.abort";
+inline constexpr std::string_view promptSave = "prompt.save";
+inline constexpr std::string_view promptRerecord = "prompt.rerecord";
+inline constexpr std::string_view promptClear = "prompt.clear";
 
 } // namespace uiActionId
 
@@ -81,6 +88,11 @@ enum class UiActionKind : std::uint8_t {
     openConfig,
     showAbout,
     quit,
+    promptClick,
+    promptAbort,
+    promptSave,
+    promptRerecord,
+    promptClear,
 };
 
 struct UiAction {
@@ -137,6 +149,24 @@ struct AboutInfoSpec {
     std::string body;
 };
 
+struct DialogButtonSpec {
+    std::string label;
+    std::string actionId;
+    UiTone tone{UiTone::neutral};
+    bool submitsText{false};
+    bool isDefault{false};
+    bool isCancel{false};
+};
+
+struct TextEditDialogSpec {
+    std::string id;
+    std::string title;
+    std::string description;
+    std::string text;
+    std::string placeholder;
+    std::vector<DialogButtonSpec> buttons;
+};
+
 struct DesktopUiSnapshot {
     Stage stage{Stage::idle};
     bool hasSpeech{false};
@@ -153,18 +183,24 @@ struct DesktopUiSnapshot {
 [[nodiscard]] std::string_view uiSizeHintName(UiSizeHint sizeHint) noexcept;
 [[nodiscard]] std::string_view trayMenuItemKindName(TrayMenuItemKind kind) noexcept;
 
-[[nodiscard]] HudSnapshot buildHudSnapshot(HudVisualState state, DictationMode activeMode,
-                                           std::string_view statusText, bool visible = true);
+[[nodiscard]] HudSnapshot
+buildHudSnapshot(HudVisualState state, DictationMode activeMode, std::string_view statusText,
+                 bool visible = true,
+                 PromptAmendmentState promptState = PromptAmendmentState::empty,
+                 std::string_view promptText = {});
 [[nodiscard]] TrayMenuSpec buildTrayMenuSpec(Stage stage, DictationMode activeMode,
                                              bool autostartEnabled);
 [[nodiscard]] AboutInfoSpec buildAboutInfoSpec();
-[[nodiscard]] DesktopUiSnapshot buildDesktopUiSnapshot(Stage stage, HudVisualState hudState,
-                                                       DictationMode activeMode,
-                                                       std::string_view statusText, bool hasSpeech,
-                                                       bool processing, bool hudVisible,
-                                                       bool autostartEnabled);
+[[nodiscard]] TextEditDialogSpec buildPromptAmendmentDialogSpec(std::string_view currentAmendment);
+[[nodiscard]] DesktopUiSnapshot
+buildDesktopUiSnapshot(Stage stage, HudVisualState hudState, DictationMode activeMode,
+                       std::string_view statusText, bool hasSpeech, bool processing,
+                       bool hudVisible, bool autostartEnabled,
+                       PromptAmendmentState promptState = PromptAmendmentState::empty,
+                       std::string_view promptText = {});
 
 [[nodiscard]] std::string serializeDesktopUiSnapshotJson(const DesktopUiSnapshot& snapshot);
 [[nodiscard]] std::string serializeAboutInfoJson(const AboutInfoSpec& aboutInfo);
+[[nodiscard]] std::string serializeTextEditDialogJson(const TextEditDialogSpec& dialog);
 
 } // namespace mesharet::core

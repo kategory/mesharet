@@ -26,6 +26,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Voice-Recordable Persistent Prompt Amendment (`src/core/promptAmendment.hpp/.cpp`, `src/prompts/promptify.md`, `src/core/uiSpec.hpp/.cpp`, `src/core/aiConfig.cpp`, `src/core/mistralClient.cpp`, `src/core/userConfig.cpp`)**:
+  - Added a persistent, voice-recordable session context prompt ("Prompt Amendment") controlled via a new `Ctx` pill on the Mini-HUD (`neutral` when empty, `urgent` red while recording, `processing` blue/`...` while distilling, `attention` orange when active in modes C/E/T, and `attentionMuted` dimmed amber when Verbatim mode V is active).
+  - Embedded the specialized `Promptify` system prompt (`src/prompts/promptify.md`) into `mesharetCore` and added `MistralClient::processPromptAmendment()` (Voxtral STT + Promptify LLM) and `<user_context>` system-prompt embedding in Copy Edit (C), Editorial (E), and Command Line (T) modes (strictly excluded in Verbatim mode V).
+  - Isolated prompt audio capture inside `core::PromptAmendmentController` so any in-progress dictation in `VadAudioBuffer` is preserved and paused during prompt recording, with `Esc` cleanly aborting prompt capture without exiting Listening mode or discarding dictation.
+  - Added a generic, feature-agnostic `core::TextEditDialogSpec` + D-Bus `TextDialogRequested` / `InvokeActionWithPayload` + native Win32 and GNOME modal text-edit dialog renderers to view, edit/save, re-record, or delete the active Prompt Amendment without accidental one-click deletion.
+  - Persisted `promptAmendment` in `config.json` via `savePromptAmendment()` without clobbering existing API keys or unknown keys, and added comprehensive CTest coverage (`testPromptAmendmentFeature`) in `tests/testCore.cpp`.
+
 ### Changed
 - **Platform-Independent Declarative UI Spec (`src/core/uiSpec.hpp`, `src/core/uiSpec.cpp`, `src/core/interactionModel.hpp`, `src/core/interactionModel.cpp`)**:
   - Moved Mini-HUD pill definitions (semantic tones, semantic size hints, labels, tooltips, and generic `actionId`s), system-tray context menu structure (`action`, `radio`, `toggle`, `separator`), and `AboutInfoSpec` metadata into `mesharetCore` as the single source of truth, with JSON serialization (`nlohmann/json`) for cross-process transport.
@@ -116,6 +124,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - **Automated SemVer Release Workflow & README Version Badge (`scripts/bumpVersion.py`, `CMakeLists.txt`, `tests/testBumpVersion.py`, `.github/workflows/release.yml`, `README.md`)**:
   - Added cross-platform release script (`scripts/bumpVersion.py`) and three CMake custom targets (`releasePatch`, `releaseMinor`, `releaseMajor`) that enforce a clean Git working tree, synchronize via `git pull --ff-only`, bump `project(mesharet VERSION ...)` in `CMakeLists.txt`, rotate `TASKS.md` (`## Done`, omitting empty template subsections) and `CHANGELOG.md` (`## [Unreleased]
+
+### Added
+- **Voice-Recordable Persistent Prompt Amendment (`src/core/promptAmendment.hpp/.cpp`, `src/prompts/promptify.md`, `src/core/uiSpec.hpp/.cpp`, `src/core/aiConfig.cpp`, `src/core/mistralClient.cpp`, `src/core/userConfig.cpp`)**:
+  - Added a persistent, voice-recordable session context prompt ("Prompt Amendment") controlled via a new `Ctx` pill on the Mini-HUD (`neutral` when empty, `urgent` red while recording, `processing` blue/`...` while distilling, `attention` orange when active in modes C/E/T, and `attentionMuted` dimmed amber when Verbatim mode V is active).
+  - Embedded the specialized `Promptify` system prompt (`src/prompts/promptify.md`) into `mesharetCore` and added `MistralClient::processPromptAmendment()` (Voxtral STT + Promptify LLM) and `<user_context>` system-prompt embedding in Copy Edit (C), Editorial (E), and Command Line (T) modes (strictly excluded in Verbatim mode V).
+  - Isolated prompt audio capture inside `core::PromptAmendmentController` so any in-progress dictation in `VadAudioBuffer` is preserved and paused during prompt recording, with `Esc` cleanly aborting prompt capture without exiting Listening mode or discarding dictation.
+  - Added a generic, feature-agnostic `core::TextEditDialogSpec` + D-Bus `TextDialogRequested` / `InvokeActionWithPayload` + native Win32 and GNOME modal text-edit dialog renderers to view, edit/save, re-record, or delete the active Prompt Amendment without accidental one-click deletion.
+  - Persisted `promptAmendment` in `config.json` via `savePromptAmendment()` without clobbering existing API keys or unknown keys, and added comprehensive CTest coverage (`testPromptAmendmentFeature`) in `tests/testCore.cpp`.
 
 ### Changed
 - **Platform-Independent Declarative UI Spec (`src/core/uiSpec.hpp`, `src/core/uiSpec.cpp`, `src/core/interactionModel.hpp`, `src/core/interactionModel.cpp`)**:

@@ -22,6 +22,7 @@
 #include "core/httpClient.hpp"
 #include "core/interactionModel.hpp"
 #include "core/mistralClient.hpp"
+#include "core/promptAmendment.hpp"
 #include "core/uiSpec.hpp"
 #include "core/vadAudioBuffer.hpp"
 #include "platform/audioCapture.hpp"
@@ -84,6 +85,7 @@ private:
     };
 
     struct PipelineJob {
+        bool isPromptAmendment{false};
         std::uint64_t generation{0};
         std::uint32_t targetWindowId{0};
         bool useCtrlShiftV{false};
@@ -96,6 +98,7 @@ private:
     };
 
     struct PipelineCompletedResult {
+        bool isPromptAmendment{false};
         std::uint64_t generation{0};
         std::uint32_t targetWindowId{0};
         bool useCtrlShiftV{false};
@@ -103,6 +106,7 @@ private:
         core::FollowUpKey followUpKey{core::FollowUpKey::none};
         bool forceClipboardOnly{false};
         std::expected<core::DictationResult, std::string> result;
+        std::expected<std::string, std::string> promptResult;
     };
 
     struct ClipboardSnapshot {
@@ -113,6 +117,7 @@ private:
     core::InteractionController controller;
     core::PipelineConfig pipelineConfig;
     core::VadAudioBuffer vadBuffer;
+    core::PromptAmendmentController promptAmendment;
     std::unique_ptr<IAudioCapture> audioCapture;
     std::unique_ptr<core::IHttpClient> httpClient;
     std::shared_ptr<core::MistralClient> mistralClient;
@@ -179,13 +184,15 @@ private:
     void pipelineWorkerLoop();
     void enqueueAudioPipelineJob(bool appendTrailingSpace, core::FollowUpKey followUpKey,
                                  bool forceClipboardOnly);
+    void enqueuePromptAmendmentJob(std::vector<std::int16_t> samples);
+    void syncPromptAmendmentToClient();
     void handlePipelineResults();
 
     [[nodiscard]] bool isPipelineBusy() const noexcept;
     [[nodiscard]] core::HudVisualState currentHudVisualState() const noexcept;
     [[nodiscard]] std::string buildUiSnapshotJson() const;
     void publishHudState();
-    void handleUiAction(std::string_view actionId);
+    void handleUiAction(std::string_view actionId, std::string_view payload = {});
     void showUserError(std::string_view title, std::string_view message);
 
     void handleToggleListeningRequest();

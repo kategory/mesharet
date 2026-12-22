@@ -56,12 +56,14 @@ constexpr COLORREF colorGray40 = RGB(154, 153, 153);       // #9A9999
 constexpr COLORREF colorRed = RGB(227, 6, 19);             // #E30613
 constexpr COLORREF colorGreen = RGB(0, 234, 0);            // #00EA00
 constexpr COLORREF colorOrange = RGB(255, 126, 0);         // #FF7E00
+constexpr COLORREF colorOrangeMuted = RGB(186, 134, 72);   // dimmed attention pill
+constexpr COLORREF colorOrangeMutedHover = RGB(206, 150, 82);
 constexpr COLORREF colorDarkBlue = RGB(25, 118, 225);      // #1976E1
 constexpr COLORREF colorDarkBlueHover = RGB(21, 101, 192); // #1565C0
 constexpr COLORREF colorWhite = RGB(255, 255, 255);        // #FFFFFF
 constexpr COLORREF colorBlack = RGB(0, 0, 0);              // #000000
 
-constexpr int baseHudWidth = 540;
+constexpr int baseHudWidth = 590;
 constexpr int baseHudHeight = 70;
 constexpr int baseBottomMargin = 28;
 constexpr UINT_PTR tooltipBaseId = 1;
@@ -107,6 +109,8 @@ struct PillColors {
             return colorRed;
         case core::UiTone::attention:
             return colorOrange;
+        case core::UiTone::attentionMuted:
+            return colorOrangeMuted;
         case core::UiTone::processing:
         case core::UiTone::active:
             return colorDarkBlue;
@@ -134,6 +138,11 @@ struct PillColors {
         case core::UiTone::attention:
             return PillColors{
                 .background = colorOrange,
+                .foreground = colorBlack,
+            };
+        case core::UiTone::attentionMuted:
+            return PillColors{
+                .background = hovered ? colorOrangeMutedHover : colorOrangeMuted,
                 .foreground = colorBlack,
             };
         case core::UiTone::urgent:
