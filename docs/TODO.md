@@ -28,7 +28,6 @@
 - [ ] Consider briefly documenting how to set up a Mistral API key, including that pay-as-you-go with prepaid credits is supported
 - [ ] Add a note clarifying that the Linux setup Markdown file is for users who want to compile the software from source
 - [ ] Create a modified Kategory logo for Mesharet (and possibly also for Sunshine)
-- [ ] Add Sunshine and Mesharet to the website
 - [ ] Check: is there an API to fetch the current cost for the actual month for the Mistral API key? If yes, implement a small "cost so far this month" display in the tray menu and HUD.
 - [ ] Model Selection
 - [ ] Model comparison mode (e.g., transcribe with multiple models and insert both results into the text editor for comparison)
@@ -58,6 +57,7 @@
 ## In Progress
 
 ## Done
+- [x] Add Sunshine and Mesharet to the website
 
 ### Issues
 
