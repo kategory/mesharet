@@ -18,55 +18,55 @@
     You should have received a copy of the GNU General Public License
     along with Mesharet.  If not, see <https://www.gnu.org/licenses/>.
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 73.6 73.6">
-   <title>Kategory logo</title>
-   <desc>Company logo of Kategory GmbH &amp; Co. KG: Purely geometric construction made of circles,
-      circular arcs, and straight lines (center at 36.8, 36.8).</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200">
+    <title>Kategory Logo</title>
+    <desc>Company logo of Kategory GmbH &amp; Co. KG: Purely geometric construction made of circles,
+        circular arcs, and straight lines (centered at 0, 0 with outer radius 100).</desc>
 
-   <style>
+    <style>
       .brand-red  { fill: #E30613; }
       .brand-gray { fill: #575656; }
    </style>
 
-   <!-- inner red circle with fading arrow shaft -->
-   <g>
-      <!-- the fading arrow shaft -->
-      <defs>
-         <linearGradient id="arrow-fade" gradientUnits="userSpaceOnUse" x1="49.55" y1="24.05"
-            x2="26.66" y2="46.94">
-            <stop offset="0" stop-color="#000000" />
-            <stop offset="1" stop-color="#FFFFFF" />
-         </linearGradient>
+    <!-- inner red circle with fading arrow shaft -->
+    <g>
+        <!-- the fading arrow shaft -->
+        <defs>
+            <linearGradient id="arrow-fade" gradientUnits="userSpaceOnUse" x1="34.65" y1="-34.65"
+                x2="-27.55" y2="27.55">
+                <stop offset="0" stop-color="#000000" />
+                <stop offset="1" stop-color="#FFFFFF" />
+            </linearGradient>
 
-         <mask id="arrow-cutout">
-            <rect width="73.6" height="73.6" fill="#FFFFFF" />
-            <polygon fill="url(#arrow-fade)"
-               points="53.70,24.23 28.63,49.31 24.30,44.98 49.37,19.90" />
-         </mask>
-      </defs>
+            <mask id="arrow-cutout">
+                <rect x="-100" y="-100" width="200" height="200" fill="#FFFFFF" />
+                <polygon fill="url(#arrow-fade)"
+                    points="45.92,-34.16 -22.20,33.99 -33.97,22.23 34.16,-45.92" />
+            </mask>
+        </defs>
 
-      <!-- inner red circle -->
-      <circle class="brand-red" cx="36.8" cy="36.8" r="18.3" mask="url(#arrow-cutout)" />
-   </g>
+        <!-- inner red circle -->
+        <circle class="brand-red" cx="0" cy="0" r="49.73" mask="url(#arrow-cutout)" />
+    </g>
 
-   <!-- red arrowhead -->
-   <path class="brand-red"
-      d="
-         M 62.9,10.8
-         L 47.5,15.0
-         A 24.4,24.4 0 0,1 58.7,26.1
-         Z
+    <!-- red arrowhead -->
+    <path class="brand-red"
+        d="
+            M 70.92,-70.65
+            L 29.08,-59.24
+            A 66.30,66.30 0 0,1 59.51,-29.08
+            Z
       "
-   />
+    />
 
-   <!-- outer gray ring -->
-   <path class="brand-gray"
-      d="
-         M 57.1,6.1
-         A 36.8,36.8 0 1,0 73.6,36.8
-         L 59.9,29.0
-         A 24.4,24.4 0 1,1 30.4,13.3
-         Z
+    <!-- outer gray ring -->
+    <path class="brand-gray"
+        d="
+            M 55.16,-83.42
+            A 100,100 0 1,0 100,0
+            L 62.77,-21.20
+            A 66.30,66.30 0 1,1 -17.39,-63.86
+            Z
       "
-   />
+    />
 </svg>
